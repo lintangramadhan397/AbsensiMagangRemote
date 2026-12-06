@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Absensi Magang Remote • Time Mark (2 Mahasiswa)</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-main">
+        <div class="brand">
+          <div class="brand-icon" aria-hidden="true">TM</div>
+          <div>
+            <h1 id="header-title">Magang Remote D3 Teknologi Informasi (Semester 5)</h1>
+            <p class="brand-sub">
+              <span id="header-company">Mitra Teknologi Digital (Remote)</span>
+              <span class="dot">•</span>
+              <span>Jadwal: <strong id="header-workdays">Senin - Jum'at</strong></span>
+              <span class="dot">•</span>
+              <span>Jam Kerja: <strong id="header-hours">08:00 - 17:00</strong></span>
+            </p>
+          </div>
+        </div>
+
+        <div class="clock-card">
+          <div class="clock-time" id="live-clock">--:--:--</div>
+          <div class="clock-date" id="live-date">Memuat tanggal...</div>
+          <span class="workday-pill" id="live-workday-pill">Memeriksa hari...</span>
+        </div>
+      </div>
+
+      <!-- 3-Month Internship Progress -->
+      <div class="period-bar">
+        <div class="period-info">
+          <span>Periode Magang (± 3 Bulan): <strong id="period-range">-</strong></span>
+          <span id="period-progress-text">0 / 0 hari kerja (Senin - Jum'at)</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="period-progress-fill" style="width: 0%"></div>
+        </div>
+      </div>
+    </header>
+
+    <!-- 2-Intern Overview Cards -->
+    <section class="intern-cards-grid" id="intern-cards-grid" aria-label="Ringkasan 2 Mahasiswa Magang">
+      <!-- Populated dynamically -->
+    </section>
+
+    <!-- Navigation Tabs -->
+    <nav class="tabs-nav no-print" role="tablist" aria-label="Menu Utama">
+      <button class="tab-btn active" data-tab="absen" role="tab" aria-selected="true">
+        Absen Masuk / Pulang
+      </button>
+      <button class="tab-btn" data-tab="riwayat" role="tab" aria-selected="false">
+        Riwayat &amp; Galeri Foto
+      </button>
+      <button class="tab-btn" data-tab="kalender" role="tab" aria-selected="false">
+        Kalender Senin–Jum'at &amp; Rekap
+      </button>
+      <button class="tab-btn" data-tab="pengaturan" role="tab" aria-selected="false">
+        Pengaturan Mahasiswa &amp; Jadwal
+      </button>
+    </nav>
+
+    <!-- TAB 1: ABSENSI FORM -->
+    <main class="tab-panel active" id="tab-absen">
+      <div class="absen-layout">
+        <section class="card form-card">
+          <div class="card-header">
+            <h2>Form Absensi Time Mark</h2>
+            <p class="muted">Wajib unggah foto bukti kehadiran (Senin – Jum'at) untuk absen masuk maupun pulang.</p>
+          </div>
+
+          <form id="attendance-form" class="attendance-form">
+            <!-- Intern Selection -->
+            <div class="form-group">
+              <label>Pilih Mahasiswa Magang (2 Orang)</label>
+              <div class="intern-selector" id="form-intern-selector">
+                <!-- Populated dynamically -->
+              </div>
+            </div>
+
+            <!-- Type Selection -->
+            <div class="form-group">
+              <label>Jenis Absensi</label>
+              <div class="type-toggle">
+                <button type="button" class="type-btn active" data-type="in" id="btn-type-in">
+                  <span class="type-dot in"></span>
+                  Absen Masuk
+                </button>
+                <button type="button" class="type-btn" data-type="out" id="btn-type-out">
+                  <span class="type-dot out"></span>
+                  Absen Pulang
+                </button>
+              </div>
+              <div class="status-hint" id="form-day-status-hint"></div>
+            </div>
+
+            <!-- Date & Time -->
+            <div class="form-row">
+              <div class="form-group">
+                <label for="input-date">Tanggal (Senin – Jum'at)</label>
+                <input type="date" id="input-date" name="date" required />
+                <small class="field-hint" id="date-weekday-feedback"></small>
+              </div>
+              <div class="form-group">
+                <label for="input-time">Jam Absen</label>
+                <div class="time-mode-tabs" role="group" aria-label="Mode Jam Absen">
+                  <button type="button" class="time-mode-btn active" id="btn-time-auto" data-mode="auto">
+                    Otomatis (Saat Ini)
+                  </button>
+                  <button type="button" class="time-mode-btn" id="btn-time-manual" data-mode="manual">
+                    Edit Jam Sendiri
+                  </button>
+                </div>
+                <div class="time-input-wrap">
+                  <input
+                    type="text"
+                    id="input-time"
+                    name="time"
+                    inputmode="numeric"
+                    placeholder="HH:MM:SS (mis. 08:00:00)"
+                    required
+                    readonly
+                  />
+                  <button type="button" class="btn-secondary btn-sm" id="btn-now-time">Sekarang</button>
+                </div>
+                <div class="time-presets hidden" id="time-presets">
+                  <button type="button" class="preset-btn" data-preset="08:00:00">08:00</button>
+                  <button type="button" class="preset-btn" data-preset="08:15:00">08:15</button>
+                  <button type="button" class="preset-btn" data-preset="12:00:00">12:00</button>
+                  <button type="button" class="preset-btn" data-preset="17:00:00">17:00</button>
+                  <button type="button" class="preset-btn" data-preset="17:30:00">17:30</button>
+                </div>
+                <small class="field-hint" id="time-mode-hint">Mengikuti jam live saat ini (24 jam). Klik "Edit Jam Sendiri" untuk mengubah manual.</small>
+              </div>
+            </div>
+
+            <!-- Location -->
+            <div class="form-group">
+              <label for="input-location">Lokasi Remote / Keterangan Tempat</label>
+              <input
+                type="text"
+                id="input-location"
+                name="location"
+                placeholder="Contoh: Remote - Kos Sleman, Yogyakarta"
+                value="Remote (WFH)"
+              />
+            </div>
+
+            <!-- Note / Logbook -->
+            <div class="form-group">
+              <label for="input-note" id="label-note">Catatan / Logbook Kegiatan</label>
+              <textarea
+                id="input-note"
+                name="note"
+                rows="3"
+                placeholder="Contoh: Mengerjakan modul backend / UI absensi magang..."
+              ></textarea>
+            </div>
+
+            <!-- Photo Upload -->
+            <div class="form-group">
+              <label for="input-photo">Upload Foto / Screenshot Aplikasi Time Mark (JPG, PNG, WebP)</label>
+              <div class="dropzone" id="photo-dropzone">
+                <input type="file" id="input-photo" accept="image/jpeg,image/png,image/webp" hidden />
+                <div class="dropzone-empty" id="dropzone-empty">
+                  <div class="dropzone-icon">📷</div>
+                  <p><strong>Klik untuk pilih foto</strong> atau seret gambar ke sini</p>
+                  <small>Maksimal 8 MB • Foto dari aplikasi Time Mark / kamera</small>
+                </div>
+                <div class="dropzone-preview hidden" id="dropzone-preview">
+                  <img id="preview-img" alt="Preview foto Time Mark" />
+                  <div class="preview-meta">
+                    <span id="preview-filename">-</span>
+                    <button type="button" class="btn-link danger" id="btn-clear-photo">Ganti Foto</button>
+                  </div>
+                </div>
+              </div>
+
+              <label class="checkbox-inline">
+                <input type="checkbox" id="chk-watermark" />
+                <span>Tambahkan stempel waktu Time Mark otomatis pada foto sebelum dikirim (opsional jika foto polos)</span>
+              </label>
+            </div>
+
+            <div class="form-alert hidden" id="form-alert"></div>
+
+            <button type="submit" class="btn-primary btn-block" id="btn-submit-absen">
+              Kirim Absensi Masuk + Foto
+            </button>
+          </form>
+        </section>
+
+        <!-- Right Side: Today's Live Status for Both Interns -->
+        <aside class="card today-panel">
+          <div class="card-header">
+            <h2>Status Kehadiran Hari Ini</h2>
+            <p class="muted" id="today-panel-date">-</p>
+          </div>
+          <div id="today-detail-list" class="today-detail-list">
+            <!-- Populated dynamically -->
+          </div>
+          <div class="rules-box">
+            <h3>Ketentuan Absensi Magang</h3>
+            <ul>
+              <li>Hari kerja aktif: <strong>Senin – Jum'at</strong> (Sabtu &amp; Minggu libur).</li>
+              <li>Estimasi durasi magang: <strong>± 3 Bulan</strong> secara Remote (WFH).</li>
+              <li>Setiap <strong>Absen Masuk</strong> dan <strong>Absen Pulang</strong> wajib melampirkan foto Time Mark.</li>
+              <li>Absen Pulang hanya bisa dilakukan setelah Absen Masuk pada tanggal yang sama.</li>
+            </ul>
+          </div>
+        </aside>
+      </div>
+    </main>
+
+    <!-- TAB 2: RIWAYAT & GALERI -->
+    <section class="tab-panel" id="tab-riwayat">
+      <div class="card">
+        <div class="toolbar no-print">
+          <div>
+            <h2>Riwayat Kehadiran &amp; Bukti Foto Time Mark</h2>
+            <p class="muted">Klik foto mana saja untuk memperbesar bukti Time Mark masuk atau pulang.</p>
+          </div>
+          <div class="filters-row">
+            <select id="filter-intern" aria-label="Filter Mahasiswa">
+              <option value="">Semua Mahasiswa (2 Orang)</option>
+            </select>
+            <input type="month" id="filter-month" aria-label="Filter Bulan" />
+            <select id="filter-status" aria-label="Filter Status">
+              <option value="all">Semua Status</option>
+              <option value="Hadir">Hadir (Tepat Waktu)</option>
+              <option value="Terlambat">Terlambat</option>
+            </select>
+            <button type="button" class="btn-secondary" id="btn-reset-filters">Reset</button>
+          </div>
+        </div>
+
+        <div class="export-bar no-print">
+          <div class="export-bar-info">
+            <strong>Ekspor Data Sesuai Filter &amp; Tampilan Absensi:</strong>
+            <span class="muted">Menyertakan jam masuk/pulang, lokasi, catatan, durasi, status, dan status foto Time Mark.</span>
+          </div>
+          <div class="export-bar-actions">
+            <button type="button" class="btn-secondary btn-sm" id="btn-history-export-csv">Ekspor CSV</button>
+            <button type="button" class="btn-teal btn-sm" id="btn-history-export-excel">Ekspor Excel (.xlsx)</button>
+            <button type="button" class="btn-primary btn-sm" id="btn-history-export-pdf">Ekspor PDF</button>
+          </div>
+        </div>
+
+        <div id="history-container" class="history-list">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: KALENDER SENIN - JUMAT & REKAP -->
+    <section class="tab-panel" id="tab-kalender">
+      <div class="card">
+        <div class="toolbar no-print">
+          <div>
+            <h2>Kalender Kehadiran (Senin – Jum'at) &amp; Rekap 3 Bulan</h2>
+            <p class="muted">Hari Sabtu dan Minggu otomatis ditandai sebagai akhir pekan (non-absen).</p>
+          </div>
+          <div class="calendar-controls">
+            <button type="button" class="btn-secondary" id="btn-cal-prev">&larr; Bulan Lalu</button>
+            <strong id="cal-month-label" class="cal-month-label">-</strong>
+            <button type="button" class="btn-secondary" id="btn-cal-next">Bulan Berikutnya &rarr;</button>
+            <button type="button" class="btn-secondary" id="btn-export-csv">Ekspor CSV</button>
+            <button type="button" class="btn-teal" id="btn-export-excel">Ekspor Excel (.xlsx)</button>
+            <button type="button" class="btn-primary" id="btn-print-report">Ekspor PDF / Cetak</button>
+          </div>
+        </div>
+
+        <div class="cal-legend">
+          <span class="legend-item"><i class="dot-badge m1"></i> Mahasiswa 1 Hadir</span>
+          <span class="legend-item"><i class="dot-badge m2"></i> Mahasiswa 2 Hadir</span>
+          <span class="legend-item"><i class="dot-badge weekend"></i> Sabtu / Minggu (Libur)</span>
+        </div>
+
+        <div class="calendar-grid" id="calendar-grid">
+          <!-- Populated dynamically -->
+        </div>
+
+        <div class="recap-section">
+          <h3>Tabel Rekapitulasi Kehadiran (Sesuai Tampilan Absensi)</h3>
+          <div class="table-wrap">
+            <table class="recap-table">
+              <thead>
+                <tr>
+                  <th>Tanggal &amp; Hari</th>
+                  <th>Mahasiswa</th>
+                  <th>Absen Masuk (Jam &amp; Lokasi)</th>
+                  <th>Absen Pulang (Jam &amp; Lokasi)</th>
+                  <th>Durasi</th>
+                  <th>Status &amp; Kelengkapan</th>
+                  <th>Keterangan / Logbook</th>
+                </tr>
+              </thead>
+              <tbody id="recap-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: PENGATURAN -->
+    <section class="tab-panel" id="tab-pengaturan">
+      <div class="settings-grid">
+        <section class="card">
+          <div class="card-header">
+            <h2>Profil 2 Mahasiswa Magang</h2>
+            <p class="muted">Sesuaikan nama, NIM, prodi, dan divisi masing-masing mahasiswa.</p>
+          </div>
+          <div id="intern-settings-forms" class="intern-settings-forms">
+            <!-- Populated dynamically -->
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <h2>Pengaturan Periode &amp; Jam Kerja</h2>
+            <p class="muted">Atur nama instansi, periode 3 bulan, jam masuk/pulang, dan toleransi keterlambatan.</p>
+          </div>
+          <form id="settings-form" class="attendance-form">
+            <div class="form-group">
+              <label for="set-title">Judul Program Magang</label>
+              <input type="text" id="set-title" required />
+            </div>
+            <div class="form-group">
+              <label for="set-company">Nama Instansi / Perusahaan Mitra</label>
+              <input type="text" id="set-company" required />
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="set-start">Tanggal Mulai Magang</label>
+                <input type="date" id="set-start" required />
+              </div>
+              <div class="form-group">
+                <label for="set-end">Estimasi Selesai (3 Bulan)</label>
+                <input type="date" id="set-end" required />
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="set-work-start">Jam Masuk Standar</label>
+                <input type="time" id="set-work-start" required />
+              </div>
+              <div class="form-group">
+                <label for="set-work-end">Jam Pulang Standar</label>
+                <input type="time" id="set-work-end" required />
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="set-tolerance">Toleransi Keterlambatan (menit)</label>
+              <input type="number" id="set-tolerance" min="0" max="180" required />
+            </div>
+            <div class="form-alert hidden" id="settings-alert"></div>
+            <button type="submit" class="btn-primary">Simpan Pengaturan Magang</button>
+          </form>
+        </section>
+      </div>
+    </section>
+  </div>
+
+  <!-- Lightbox Modal for Photo Inspection -->
+  <div class="modal-backdrop hidden no-print" id="photo-modal" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div>
+          <h3 id="modal-title">Bukti Foto Time Mark</h3>
+          <p id="modal-subtitle" class="muted"></p>
+        </div>
+        <button type="button" class="modal-close" id="modal-close" aria-label="Tutup">&times;</button>
+      </div>
+      <div class="modal-body">
+        <img id="modal-img" alt="Bukti Foto Time Mark" />
+        <p id="modal-meta" class="modal-meta"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Jam Modal -->
+  <div class="modal-backdrop hidden no-print" id="edit-time-modal" role="dialog" aria-modal="true">
+    <div class="modal-box modal-box-sm">
+      <div class="modal-header">
+        <div>
+          <h3>Edit Jam Absensi</h3>
+          <p id="edit-modal-subtitle" class="muted"></p>
+        </div>
+        <button type="button" class="modal-close" id="edit-modal-close" aria-label="Tutup">&times;</button>
+      </div>
+      <form id="edit-time-form" class="modal-form-body">
+        <input type="hidden" id="edit-record-id" />
+        <div class="form-row">
+          <div class="form-group">
+            <label for="edit-check-in-time">Jam Masuk (24 Jam)</label>
+            <input type="text" id="edit-check-in-time" placeholder="08:00:00" required />
+          </div>
+          <div class="form-group">
+            <label for="edit-check-out-time">Jam Pulang (Opsional)</label>
+            <input type="text" id="edit-check-out-time" placeholder="17:00:00 atau kosongkan" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="edit-check-in-note">Catatan Masuk</label>
+          <input type="text" id="edit-check-in-note" />
+        </div>
+        <div class="form-group">
+          <label for="edit-check-out-note">Logbook / Catatan Pulang</label>
+          <input type="text" id="edit-check-out-note" />
+        </div>
+        <div class="form-alert hidden" id="edit-time-alert"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" id="btn-cancel-edit-time">Batal</button>
+          <button type="submit" class="btn-primary">Simpan Perubahan Jam</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- PDF / Print Report Modal -->
+  <div class="modal-backdrop hidden" id="pdf-report-modal" role="dialog" aria-modal="true">
+    <div class="modal-box modal-box-pdf">
+      <div class="modal-header no-print">
+        <div>
+          <h3>Pratinjau Laporan PDF (Sesuai Tampilan Absensi)</h3>
+          <p class="muted">Pilih "Simpan sebagai PDF" (Save as PDF) pada dialog cetak browser.</p>
+        </div>
+        <div class="modal-actions" style="margin:0;">
+          <button type="button" class="btn-secondary btn-sm" id="btn-pdf-close">Tutup</button>
+          <button type="button" class="btn-primary btn-sm" id="btn-pdf-print-now">Simpan PDF / Cetak</button>
+        </div>
+      </div>
+      <div class="pdf-sheet-scroll">
+        <div class="pdf-sheet" id="pdf-report-sheet">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container no-print" id="toast-container"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

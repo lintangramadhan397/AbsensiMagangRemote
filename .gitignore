@@ -1,0 +1,19 @@
+# Dependencies & runtime artifacts
+node_modules/
+npm-debug.log*
+
+# Local SQLite database & uploaded photos
+data/*.db
+data/*.db-*
+uploads/*
+!uploads/.gitkeep
+!data/.gitkeep
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.env
+.env.*
+.vscode/
+.idea/
+*.log
