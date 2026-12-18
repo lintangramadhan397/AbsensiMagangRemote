@@ -36,7 +36,7 @@ function readBodyBuffer(req, maxBytes = 12 * 1024 * 1024) {
     req.on('data', (chunk) => {
       total += chunk.length;
       if (total > maxBytes) {
-        reject(new Error('Ukuran request melebihi batas maksimum (12 MB).'));
+        reject(new Error(`Ukuran request melebihi batas maksimum (${Math.round(maxBytes / (1024 * 1024))} MB).`));
         req.destroy();
         return;
       }

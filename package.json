@@ -1,7 +1,7 @@
 {
   "name": "absensi-magang-timemark",
   "version": "1.0.0",
-  "description": "Aplikasi web absensi masuk & pulang magang remote (2 mahasiswa, Senin-Jumat) dengan upload foto Time Mark",
+  "description": "Aplikasi web absensi masuk & pulang magang remote (2 mahasiswa, Senin-Jumat) dengan upload foto RaamzTimark",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

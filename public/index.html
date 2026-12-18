@@ -3,16 +3,77 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Absensi Magang Remote • Time Mark (2 Mahasiswa)</title>
+  <title>Absensi Magang Remote • RaamzTimark (2 Mahasiswa)</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <div class="app-shell">
+  <!-- Login Screen -->
+  <div class="login-screen" id="login-screen">
+    <form class="card login-card" id="login-form">
+      <div class="brand-icon" aria-hidden="true">RT</div>
+      <h1>Absensi Magang Remote</h1>
+      <p class="muted">Masuk dengan akun admin/pembimbing atau mahasiswa.</p>
+      <div class="form-group">
+        <label for="login-username">Username</label>
+        <input type="text" id="login-username" autocomplete="username" required />
+      </div>
+      <div class="form-group">
+        <label for="login-password">Password</label>
+        <input type="password" id="login-password" autocomplete="current-password" required />
+      </div>
+      <div class="form-alert hidden" id="login-alert"></div>
+      <button type="submit" class="btn-primary btn-block" id="btn-login">Masuk</button>
+    </form>
+  </div>
+
+  <div class="app-shell hidden" id="app-shell">
+    <div class="app-layout">
+      <!-- Side Bar -->
+      <aside class="sidebar no-print" id="sidebar" aria-label="Menu Utama">
+        <div class="sidebar-head">
+          <div class="brand-icon" aria-hidden="true">RT</div>
+          <div class="sidebar-title">
+            RaamzTimark
+            <small>Absensi Magang</small>
+          </div>
+          <button type="button" class="sidebar-close" id="btn-sidebar-close" aria-label="Tutup menu">&times;</button>
+        </div>
+        <nav class="sidebar-nav" role="tablist" aria-label="Menu Utama">
+          <button class="tab-btn active" data-tab="absen" role="tab" aria-selected="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></svg>
+            <span>Absen</span>
+          </button>
+          <button class="tab-btn" data-tab="riwayat" role="tab" aria-selected="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+            <span>Riwayat</span>
+          </button>
+          <button class="tab-btn" data-tab="kalender" role="tab" aria-selected="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M8 3v4M16 3v4M3 10h18" /></svg>
+            <span>Kalender</span>
+          </button>
+          <button class="tab-btn" data-tab="pengaturan" role="tab" aria-selected="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h7M15 18h5" /><circle cx="16" cy="6" r="2" /><circle cx="8" cy="12" r="2" /><circle cx="13" cy="18" r="2" /></svg>
+            <span>Pengaturan</span>
+          </button>
+        </nav>
+        <div class="sidebar-user">
+          <strong id="sidebar-user-name">-</strong>
+          <span id="sidebar-user-role">-</span>
+          <button type="button" class="btn-secondary btn-sm btn-block" id="btn-logout">Keluar</button>
+        </div>
+        <p class="sidebar-foot">Absensi Magang Remote<br />RaamzTimark</p>
+      </aside>
+      <div class="sidebar-backdrop hidden no-print" id="sidebar-backdrop"></div>
+
+      <div class="app-main">
     <!-- Top Header -->
     <header class="topbar">
       <div class="topbar-main">
+        <button type="button" class="sidebar-toggle no-print" id="btn-sidebar-toggle" aria-label="Buka menu" aria-controls="sidebar" aria-expanded="false">
+          <span aria-hidden="true">☰</span>
+        </button>
         <div class="brand">
-          <div class="brand-icon" aria-hidden="true">TM</div>
+          <div class="brand-icon" aria-hidden="true">RT</div>
           <div>
             <h1 id="header-title">Magang Remote D3 Teknologi Informasi (Semester 5)</h1>
             <p class="brand-sub">
@@ -49,35 +110,84 @@
       <!-- Populated dynamically -->
     </section>
 
-    <!-- Navigation Tabs -->
-    <nav class="tabs-nav no-print" role="tablist" aria-label="Menu Utama">
-      <button class="tab-btn active" data-tab="absen" role="tab" aria-selected="true">
-        Absen Masuk / Pulang
-      </button>
-      <button class="tab-btn" data-tab="riwayat" role="tab" aria-selected="false">
-        Riwayat &amp; Galeri Foto
-      </button>
-      <button class="tab-btn" data-tab="kalender" role="tab" aria-selected="false">
-        Kalender Senin–Jum'at &amp; Rekap
-      </button>
-      <button class="tab-btn" data-tab="pengaturan" role="tab" aria-selected="false">
-        Pengaturan Mahasiswa &amp; Jadwal
-      </button>
-    </nav>
-
     <!-- TAB 1: ABSENSI FORM -->
     <main class="tab-panel active" id="tab-absen">
+      <section class="card student-summary-card hidden" id="student-summary-card" aria-label="Ringkasan Pribadi Mahasiswa">
+        <div class="card-header">
+          <h2>Ringkasan Pribadi</h2>
+          <p class="muted" id="student-summary-subtitle">Data kehadiran milik Anda sendiri.</p>
+        </div>
+        <div class="personal-stats" id="student-summary-stats">
+          <!-- Populated dynamically -->
+        </div>
+      </section>
       <div class="absen-layout">
-        <section class="card form-card">
+        <div class="absen-main">
+        <section class="card">
           <div class="card-header">
-            <h2>Form Absensi Time Mark</h2>
-            <p class="muted">Wajib unggah foto bukti kehadiran (Senin – Jum'at) untuk absen masuk maupun pulang.</p>
+            <h2>Absen RaamzTimark</h2>
+            <p class="muted" id="hero-date-line">-</p>
           </div>
+          <div class="hero-interns" id="hero-interns">
+            <!-- Populated dynamically -->
+          </div>
+          <div class="hero-steps">
+            <div class="hero-step">
+              <span>1</span>
+              <div>
+                <strong>Pilih mahasiswa</strong>
+                <small>Klik tombol absen pada nama mahasiswa.</small>
+              </div>
+            </div>
+            <div class="hero-step">
+              <span>2</span>
+              <div>
+                <strong>Foto RaamzTimark</strong>
+                <small>Unggah bukti masuk atau pulang.</small>
+              </div>
+            </div>
+            <div class="hero-step">
+              <span>3</span>
+              <div>
+                <strong>Kirim absensi</strong>
+                <small>Data langsung tersimpan.</small>
+              </div>
+            </div>
+          </div>
+        </section>
 
-          <form id="attendance-form" class="attendance-form">
+        <section class="card latest-card">
+          <div class="card-header">
+            <div class="latest-head">
+              <div>
+                <h2>Aktivitas Terbaru</h2>
+                <p class="muted">5 absensi terakhir yang tercatat.</p>
+              </div>
+              <button type="button" class="btn-link" id="btn-latest-all">Lihat semua</button>
+            </div>
+          </div>
+          <div id="latest-activity-list" class="latest-list">
+            <!-- Populated dynamically -->
+          </div>
+        </section>
+        </div>
+
+        <!-- Modal: Form Absensi RaamzTimark -->
+        <div class="form-modal hidden" id="form-modal" role="dialog" aria-modal="true" aria-labelledby="form-modal-title">
+          <div class="form-modal-backdrop" id="form-modal-backdrop"></div>
+          <section class="card form-modal-box">
+            <div class="card-header form-modal-head">
+              <div>
+                <h2 id="form-modal-title">Form Absensi RaamzTimark</h2>
+                <p class="muted">Wajib unggah foto bukti kehadiran untuk absen masuk dan pulang.</p>
+              </div>
+              <button type="button" class="modal-close" id="btn-close-form-modal" aria-label="Tutup form absensi">&times;</button>
+            </div>
+
+            <form id="attendance-form" class="attendance-form">
             <!-- Intern Selection -->
             <div class="form-group">
-              <label>Pilih Mahasiswa Magang (2 Orang)</label>
+              <label>Pilih Mahasiswa</label>
               <div class="intern-selector" id="form-intern-selector">
                 <!-- Populated dynamically -->
               </div>
@@ -96,26 +206,17 @@
                   Absen Pulang
                 </button>
               </div>
-              <div class="status-hint" id="form-day-status-hint"></div>
+              <div class="status-hint" id="form-day-status-hint" aria-live="polite"></div>
             </div>
 
             <!-- Date & Time -->
             <div class="form-row">
               <div class="form-group">
-                <label for="input-date">Tanggal (Senin – Jum'at)</label>
+                <label for="input-date">Tanggal</label>
                 <input type="date" id="input-date" name="date" required />
-                <small class="field-hint" id="date-weekday-feedback"></small>
               </div>
               <div class="form-group">
                 <label for="input-time">Jam Absen</label>
-                <div class="time-mode-tabs" role="group" aria-label="Mode Jam Absen">
-                  <button type="button" class="time-mode-btn active" id="btn-time-auto" data-mode="auto">
-                    Otomatis (Saat Ini)
-                  </button>
-                  <button type="button" class="time-mode-btn" id="btn-time-manual" data-mode="manual">
-                    Edit Jam Sendiri
-                  </button>
-                </div>
                 <div class="time-input-wrap">
                   <input
                     type="text"
@@ -127,6 +228,7 @@
                     readonly
                   />
                   <button type="button" class="btn-secondary btn-sm" id="btn-now-time">Sekarang</button>
+                  <button type="button" class="btn-secondary btn-sm" id="btn-time-toggle">Manual</button>
                 </div>
                 <div class="time-presets hidden" id="time-presets">
                   <button type="button" class="preset-btn" data-preset="08:00:00">08:00</button>
@@ -135,13 +237,13 @@
                   <button type="button" class="preset-btn" data-preset="17:00:00">17:00</button>
                   <button type="button" class="preset-btn" data-preset="17:30:00">17:30</button>
                 </div>
-                <small class="field-hint" id="time-mode-hint">Mengikuti jam live saat ini (24 jam). Klik "Edit Jam Sendiri" untuk mengubah manual.</small>
+                <small class="field-hint" id="time-mode-hint">Otomatis mengikuti jam saat ini (24 jam).</small>
               </div>
             </div>
 
             <!-- Location -->
             <div class="form-group">
-              <label for="input-location">Lokasi Remote / Keterangan Tempat</label>
+              <label for="input-location">Lokasi Remote</label>
               <input
                 type="text"
                 id="input-location"
@@ -153,7 +255,7 @@
 
             <!-- Note / Logbook -->
             <div class="form-group">
-              <label for="input-note" id="label-note">Catatan / Logbook Kegiatan</label>
+              <label for="input-note" id="label-note">Catatan Kegiatan</label>
               <textarea
                 id="input-note"
                 name="note"
@@ -164,16 +266,16 @@
 
             <!-- Photo Upload -->
             <div class="form-group">
-              <label for="input-photo">Upload Foto / Screenshot Aplikasi Time Mark (JPG, PNG, WebP)</label>
+              <label for="input-photo">Foto Bukti Kehadiran</label>
               <div class="dropzone" id="photo-dropzone">
                 <input type="file" id="input-photo" accept="image/jpeg,image/png,image/webp" hidden />
                 <div class="dropzone-empty" id="dropzone-empty">
                   <div class="dropzone-icon">📷</div>
                   <p><strong>Klik untuk pilih foto</strong> atau seret gambar ke sini</p>
-                  <small>Maksimal 8 MB • Foto dari aplikasi Time Mark / kamera</small>
+                  <small>JPG, PNG, WebP • Maksimal 8 MB • Foto RaamzTimark / kamera</small>
                 </div>
                 <div class="dropzone-preview hidden" id="dropzone-preview">
-                  <img id="preview-img" alt="Preview foto Time Mark" />
+                  <img id="preview-img" alt="Preview foto RaamzTimark" />
                   <div class="preview-meta">
                     <span id="preview-filename">-</span>
                     <button type="button" class="btn-link danger" id="btn-clear-photo">Ganti Foto</button>
@@ -183,7 +285,7 @@
 
               <label class="checkbox-inline">
                 <input type="checkbox" id="chk-watermark" />
-                <span>Tambahkan stempel waktu Time Mark otomatis pada foto sebelum dikirim (opsional jika foto polos)</span>
+                <span>Tambahkan stempel waktu RaamzTimark pada foto (opsional)</span>
               </label>
             </div>
 
@@ -192,28 +294,58 @@
             <button type="submit" class="btn-primary btn-block" id="btn-submit-absen">
               Kirim Absensi Masuk + Foto
             </button>
-          </form>
-        </section>
+            </form>
+          </section>
+        </div>
 
         <!-- Right Side: Today's Live Status for Both Interns -->
-        <aside class="card today-panel">
+        <div class="absen-side">
+          <aside class="card">
+            <div class="card-header">
+              <h2>Status Kehadiran Hari Ini</h2>
+              <p class="muted" id="today-panel-date">-</p>
+            </div>
+            <div id="today-detail-list" class="today-detail-list">
+              <!-- Populated dynamically -->
+            </div>
+            <details class="rules-box">
+              <summary>Lihat ketentuan absensi magang</summary>
+              <ul>
+                <li>Hari kerja aktif: <strong>Senin – Jum'at</strong> (Sabtu &amp; Minggu libur).</li>
+                <li>Estimasi durasi magang: <strong>± 3 Bulan</strong> secara Remote (WFH).</li>
+                <li>Setiap <strong>Absen Masuk</strong> dan <strong>Absen Pulang</strong> wajib melampirkan foto RaamzTimark.</li>
+                <li>Absen Pulang hanya bisa dilakukan setelah Absen Masuk pada tanggal yang sama.</li>
+              </ul>
+            </details>
+          </aside>
+
+          <section class="card">
+            <div class="card-header">
+              <h2>Ringkasan Kehadiran</h2>
+            </div>
+            <div id="quick-summary" class="quick-summary">
+              <!-- Populated dynamically -->
+            </div>
+          </section>
+        </div>
+
+        <section class="card weekly-card">
           <div class="card-header">
-            <h2>Status Kehadiran Hari Ini</h2>
-            <p class="muted" id="today-panel-date">-</p>
+            <h2>Tren Kehadiran Mingguan</h2>
+            <p class="muted">Grafik jumlah absensi per minggu (Senin–Minggu) dari data yang tercatat.</p>
           </div>
-          <div id="today-detail-list" class="today-detail-list">
+          <div class="weekly-legend" id="weekly-legend"></div>
+          <div class="weekly-chart-wrap">
+            <svg id="weekly-chart" class="weekly-chart" viewBox="0 0 720 240" role="img" aria-label="Grafik garis tren kehadiran mingguan"></svg>
+          </div>
+          <div class="weekly-day-head">
+            <h3>Catatan Harian</h3>
+            <div id="weekly-week-filter" class="weekly-week-filter"></div>
+          </div>
+          <div id="weekly-day-list" class="weekly-day-list">
             <!-- Populated dynamically -->
           </div>
-          <div class="rules-box">
-            <h3>Ketentuan Absensi Magang</h3>
-            <ul>
-              <li>Hari kerja aktif: <strong>Senin – Jum'at</strong> (Sabtu &amp; Minggu libur).</li>
-              <li>Estimasi durasi magang: <strong>± 3 Bulan</strong> secara Remote (WFH).</li>
-              <li>Setiap <strong>Absen Masuk</strong> dan <strong>Absen Pulang</strong> wajib melampirkan foto Time Mark.</li>
-              <li>Absen Pulang hanya bisa dilakukan setelah Absen Masuk pada tanggal yang sama.</li>
-            </ul>
-          </div>
-        </aside>
+        </section>
       </div>
     </main>
 
@@ -222,8 +354,8 @@
       <div class="card">
         <div class="toolbar no-print">
           <div>
-            <h2>Riwayat Kehadiran &amp; Bukti Foto Time Mark</h2>
-            <p class="muted">Klik foto mana saja untuk memperbesar bukti Time Mark masuk atau pulang.</p>
+            <h2>Riwayat Kehadiran &amp; Bukti Foto RaamzTimark</h2>
+            <p class="muted">Klik foto mana saja untuk memperbesar bukti RaamzTimark masuk atau pulang.</p>
           </div>
           <div class="filters-row">
             <select id="filter-intern" aria-label="Filter Mahasiswa">
@@ -242,7 +374,7 @@
         <div class="export-bar no-print">
           <div class="export-bar-info">
             <strong>Ekspor Data Sesuai Filter &amp; Tampilan Absensi:</strong>
-            <span class="muted">Menyertakan jam masuk/pulang, lokasi, catatan, durasi, status, dan status foto Time Mark.</span>
+            <span class="muted">Menyertakan jam masuk/pulang, lokasi, catatan, durasi, status, dan status foto RaamzTimark.</span>
           </div>
           <div class="export-bar-actions">
             <button type="button" class="btn-secondary btn-sm" id="btn-history-export-csv">Ekspor CSV</button>
@@ -251,7 +383,7 @@
           </div>
         </div>
 
-        <div id="history-container" class="history-list">
+        <div id="history-container">
           <!-- Populated dynamically -->
         </div>
       </div>
@@ -266,12 +398,16 @@
             <p class="muted">Hari Sabtu dan Minggu otomatis ditandai sebagai akhir pekan (non-absen).</p>
           </div>
           <div class="calendar-controls">
-            <button type="button" class="btn-secondary" id="btn-cal-prev">&larr; Bulan Lalu</button>
-            <strong id="cal-month-label" class="cal-month-label">-</strong>
-            <button type="button" class="btn-secondary" id="btn-cal-next">Bulan Berikutnya &rarr;</button>
-            <button type="button" class="btn-secondary" id="btn-export-csv">Ekspor CSV</button>
-            <button type="button" class="btn-teal" id="btn-export-excel">Ekspor Excel (.xlsx)</button>
-            <button type="button" class="btn-primary" id="btn-print-report">Ekspor PDF / Cetak</button>
+            <div class="cal-nav">
+              <button type="button" class="btn-secondary btn-sm" id="btn-cal-prev">&larr; Bulan Lalu</button>
+              <strong id="cal-month-label" class="cal-month-label">-</strong>
+              <button type="button" class="btn-secondary btn-sm" id="btn-cal-next">Bulan Berikutnya &rarr;</button>
+            </div>
+            <div class="cal-export">
+              <button type="button" class="btn-secondary btn-sm" id="btn-export-csv">Ekspor CSV</button>
+              <button type="button" class="btn-teal btn-sm" id="btn-export-excel">Ekspor Excel (.xlsx)</button>
+              <button type="button" class="btn-primary btn-sm" id="btn-print-report">Ekspor PDF / Cetak</button>
+            </div>
           </div>
         </div>
 
@@ -363,7 +499,37 @@
           </form>
         </section>
       </div>
+
+      <section class="card backup-card">
+        <div class="card-header">
+          <h2>Backup &amp; Pemulihan Data</h2>
+          <p class="muted">Salin database dan foto ke folder cadangan. Sebelum dipulihkan, data yang sedang berjalan otomatis dicadangkan lebih dulu.</p>
+        </div>
+        <div class="backup-toolbar">
+          <button type="button" class="btn-primary" id="btn-backup-create">Buat Backup Sekarang</button>
+          <button type="button" class="btn-secondary" id="btn-backup-upload">Pulihkan dari File (.zip)</button>
+          <input type="file" id="input-restore-zip" accept=".zip,application/zip" class="hidden" />
+        </div>
+        <div class="form-alert hidden" id="backup-alert"></div>
+        <div class="table-wrap backup-table-wrap">
+          <table class="history-table backup-table">
+            <thead>
+              <tr>
+                <th>Nama Backup</th>
+                <th>Waktu</th>
+                <th>Isi</th>
+                <th>Ukuran</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="backup-list-body"></tbody>
+          </table>
+        </div>
+        <p class="muted backup-note">Backup tersimpan di folder <code>backups/</code> pada folder aplikasi. File ZIP hasil unduhan bisa dipulihkan lewat tombol "Pulihkan dari File (.zip)".</p>
+      </section>
     </section>
+      </div>
+    </div>
   </div>
 
   <!-- Lightbox Modal for Photo Inspection -->
@@ -371,13 +537,13 @@
     <div class="modal-box">
       <div class="modal-header">
         <div>
-          <h3 id="modal-title">Bukti Foto Time Mark</h3>
+          <h3 id="modal-title">Bukti Foto RaamzTimark</h3>
           <p id="modal-subtitle" class="muted"></p>
         </div>
         <button type="button" class="modal-close" id="modal-close" aria-label="Tutup">&times;</button>
       </div>
       <div class="modal-body">
-        <img id="modal-img" alt="Bukti Foto Time Mark" />
+        <img id="modal-img" alt="Bukti Foto RaamzTimark" />
         <p id="modal-meta" class="modal-meta"></p>
       </div>
     </div>

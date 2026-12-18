@@ -6,7 +6,7 @@ const path = require('node:path');
 const { PassThrough } = require('node:stream');
 
 const { createAppHandler } = require('./server');
-const { inspectWeekday, countWorkdaysBetween } = require('./utils');
+const { inspectWeekday, countWorkdaysBetween, formatIsoDate, shiftWorkdays } = require('./utils');
 
 // Minimal valid 1x1 PNG buffer
 const VALID_PNG = Buffer.from(
@@ -18,11 +18,21 @@ const VALID_JPG = Buffer.from([
   0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xd9,
 ]);
 
+let defaultHeaders = {};
+
+async function loginAs(handler, username, password) {
+  defaultHeaders = {};
+  const res = await dispatch(handler, 'POST', '/api/auth/login', { username, password });
+  const setCookie = res.headers['Set-Cookie'] || res.headers['set-cookie'] || '';
+  defaultHeaders = { cookie: setCookie.split(';')[0] };
+  return res;
+}
+
 async function dispatch(handler, method, urlPath, body = null, headers = {}) {
   const req = new PassThrough();
   req.method = method;
   req.url = urlPath;
-  req.headers = { host: '127.0.0.1', ...headers };
+  req.headers = { host: '127.0.0.1', ...defaultHeaders, ...headers };
 
   let rawBody = null;
   if (body instanceof FormData) {
@@ -75,8 +85,9 @@ function makeTestEnv() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'absensi-test-'));
   const dbPath = path.join(tmpDir, 'test.db');
   const uploadsDir = path.join(tmpDir, 'uploads');
-  const handler = createAppHandler({ dbPath, uploadsDir });
-  return { tmpDir, uploadsDir, handler };
+  const backupsDir = path.join(tmpDir, 'backups');
+  const handler = createAppHandler({ dbPath, uploadsDir, backupsDir });
+  return { tmpDir, uploadsDir, backupsDir, handler };
 }
 
 test('Weekday helper validates Senin-Jumat vs Sabtu-Minggu', () => {
@@ -92,6 +103,10 @@ test('Full attendance flow: 2 interns, multipart photo upload, weekday rules, CS
   const { tmpDir, uploadsDir, handler } = makeTestEnv();
 
   try {
+    const loginRes = await loginAs(handler, 'admin', 'admin123');
+    assert.equal(loginRes.status, 200);
+    assert.equal(loginRes.json().user.role, 'admin');
+
     // 1. Dashboard loads 2 interns & static HTML loads
     const htmlRes = await dispatch(handler, 'GET', '/');
     assert.equal(htmlRes.status, 200);
@@ -235,6 +250,182 @@ test('Full attendance flow: 2 interns, multipart photo upload, weekday rules, CS
     assert.equal(delRes.status, 200);
     const uploadedFilesAfter = fs.readdirSync(uploadsDir).length;
     assert.equal(uploadedFilesAfter, uploadedFilesBefore - 2);
+  } finally {
+    handler.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Backup and restore: folder copy, zip download, safe restore & admin only', async () => {
+  const { tmpDir, uploadsDir, backupsDir, handler } = makeTestEnv();
+
+  try {
+    await loginAs(handler, 'admin', 'admin123');
+    const dashBefore = (await dispatch(handler, 'GET', '/api/dashboard?today=2026-11-30')).json();
+    const originalTitle = dashBefore.settings.internship_title;
+    const intern1 = dashBefore.interns[0];
+
+    // Add an attendance with a real uploaded photo
+    const fd = new FormData();
+    fd.append('intern_id', String(intern1.id));
+    fd.append('type', 'in');
+    fd.append('date', '2026-12-01');
+    fd.append('time', '07:50:00');
+    fd.append('note', 'Data uji backup');
+    fd.append('photo', new Blob([VALID_PNG], { type: 'image/png' }), 'backup.png');
+    const attRes = await dispatch(handler, 'POST', '/api/attendance', fd);
+    assert.equal(attRes.status, 201);
+    const record = attRes.json().record;
+    const photoFile = path.basename(record.check_in_photo);
+
+    // Create backup in folder
+    const createRes = await dispatch(handler, 'POST', '/api/backups');
+    assert.equal(createRes.status, 201);
+    const backup = createRes.json().backup;
+    assert.match(backup.name, /^backup-/);
+    assert.equal(backup.counts.photos, 1);
+    assert.ok(fs.existsSync(path.join(backupsDir, backup.name, 'absensi.db')));
+    assert.ok(fs.existsSync(path.join(backupsDir, backup.name, 'uploads', photoFile)));
+    assert.ok(fs.existsSync(path.join(backupsDir, backup.name, 'meta.json')));
+
+    const listRes = await dispatch(handler, 'GET', '/api/backups');
+    assert.equal(listRes.status, 200);
+    assert.ok(listRes.json().backups.some((b) => b.name === backup.name));
+
+    // Download zip
+    const zipRes = await dispatch(handler, 'GET', `/api/backups/${backup.name}/download`);
+    assert.equal(zipRes.status, 200);
+    assert.equal(zipRes.headers['Content-Type'], 'application/zip');
+    assert.equal(zipRes.buffer.subarray(0, 2).toString('ascii'), 'PK');
+
+    // Change current data: delete attendance (also deletes photo) and edit settings
+    assert.equal((await dispatch(handler, 'DELETE', `/api/attendance/${record.id}`)).status, 200);
+    assert.ok(!fs.existsSync(path.join(uploadsDir, photoFile)));
+    const setRes = await dispatch(handler, 'PUT', '/api/settings', { internship_title: 'Judul Sementara' });
+    assert.equal(setRes.status, 200);
+
+    // Restore requires confirmation header
+    const noConfirm = await dispatch(handler, 'POST', `/api/backups/${backup.name}/restore`);
+    assert.equal(noConfirm.status, 400);
+
+    // Restore from folder
+    const restoreRes = await dispatch(
+      handler,
+      'POST',
+      `/api/backups/${backup.name}/restore`,
+      {},
+      { 'x-confirm-restore': 'yes' }
+    );
+    assert.equal(restoreRes.status, 200);
+    assert.match(restoreRes.json().safetyBackup.name, /^sebelum-pulihkan-/);
+    assert.ok(fs.existsSync(path.join(backupsDir, restoreRes.json().safetyBackup.name, 'absensi.db')));
+
+    const dashAfter = (await dispatch(handler, 'GET', '/api/dashboard?today=2026-11-30')).json();
+    assert.equal(dashAfter.settings.internship_title, originalTitle);
+    const recAfter = (await dispatch(handler, 'GET', '/api/attendance')).json().records;
+    assert.ok(recAfter.some((r) => r.id === record.id));
+    assert.ok(fs.existsSync(path.join(uploadsDir, photoFile)));
+    const photoAfter = await dispatch(handler, 'GET', record.check_in_photo);
+    assert.equal(photoAfter.status, 200);
+    assert.deepEqual(photoAfter.buffer, VALID_PNG);
+
+    // Change again, then restore from downloaded zip
+    await dispatch(handler, 'DELETE', `/api/attendance/${record.id}`);
+    await dispatch(handler, 'PUT', '/api/settings', { internship_title: 'Judul Lain' });
+    const uploadRestore = await dispatch(handler, 'POST', '/api/backups/restore-upload', zipRes.buffer, {
+      'Content-Type': 'application/zip',
+      'x-confirm-restore': 'yes',
+    });
+    assert.equal(uploadRestore.status, 200);
+    const dashZip = (await dispatch(handler, 'GET', '/api/dashboard?today=2026-11-30')).json();
+    assert.equal(dashZip.settings.internship_title, originalTitle);
+    const recZip = (await dispatch(handler, 'GET', '/api/attendance')).json().records;
+    assert.ok(recZip.some((r) => r.id === record.id));
+    assert.ok(fs.existsSync(path.join(uploadsDir, photoFile)));
+
+    // Invalid zip is rejected and does not change data
+    const badZip = await dispatch(handler, 'POST', '/api/backups/restore-upload', Buffer.from('bukan zip'), {
+      'Content-Type': 'application/zip',
+      'x-confirm-restore': 'yes',
+    });
+    assert.equal(badZip.status, 400);
+
+    // Student cannot access backup endpoints
+    await loginAs(handler, 'mahasiswa1', 'mahasiswa123');
+    assert.equal((await dispatch(handler, 'GET', '/api/backups')).status, 403);
+    assert.equal((await dispatch(handler, 'POST', '/api/backups')).status, 403);
+    assert.equal((await dispatch(handler, 'GET', `/api/backups/${backup.name}/download`)).status, 403);
+    assert.equal(
+      (
+        await dispatch(handler, 'POST', `/api/backups/${backup.name}/restore`, {}, { 'x-confirm-restore': 'yes' })
+      ).status,
+      403
+    );
+  } finally {
+    handler.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Personal summary endpoint is limited to the logged-in student', async () => {
+  const { tmpDir, uploadsDir, handler } = makeTestEnv();
+  try {
+    defaultHeaders = {};
+    assert.equal((await dispatch(handler, 'GET', '/api/my-summary')).status, 401);
+
+    await loginAs(handler, 'mahasiswa1', 'mahasiswa123');
+    const res1 = await dispatch(handler, 'GET', '/api/my-summary?internId=2');
+    assert.equal(res1.status, 200);
+    const s1 = res1.json().summary;
+    assert.equal(s1.intern.id, 1);
+    assert.equal(s1.intern.name, 'Lintang Ramadhan S');
+    assert.ok(!res1.text().includes('Farrell'));
+
+    // Numbers match the student's own dashboard statistics
+    const dash1 = (await dispatch(handler, 'GET', '/api/dashboard')).json();
+    assert.equal(s1.stats.present_days, dash1.interns[0].stats.total_days);
+    assert.equal(s1.stats.late_days, dash1.interns[0].stats.late);
+    const todayIso = formatIsoDate(new Date());
+    const elapsedEnd = todayIso < s1.period.end_date ? todayIso : s1.period.end_date;
+    const expectedRemaining =
+      todayIso < s1.period.start_date
+        ? s1.period.total_workdays
+        : Math.max(0, s1.period.total_workdays - countWorkdaysBetween(s1.period.start_date, elapsedEnd));
+    assert.equal(s1.stats.remaining_days, expectedRemaining);
+    assert.ok(s1.stats.total_minutes > 0);
+
+    // Add a late attendance for student 1, then summary counts must change
+    const lateDate = shiftWorkdays(todayIso, -3);
+    const fd = new FormData();
+    fd.append('intern_id', '1');
+    fd.append('type', 'in');
+    fd.append('date', lateDate);
+    fd.append('time', '08:30:00');
+    fd.append('photo', new Blob([VALID_PNG], { type: 'image/png' }), 'late.png');
+    assert.equal((await dispatch(handler, 'POST', '/api/attendance', fd)).status, 201);
+    const s1b = (await dispatch(handler, 'GET', '/api/my-summary')).json().summary;
+    assert.equal(s1b.stats.present_days, s1.stats.present_days + 1);
+    assert.equal(s1b.stats.late_days, s1.stats.late_days + 1);
+    assert.equal(s1b.stats.total_minutes, s1.stats.total_minutes);
+
+    // Client-supplied today and internId are ignored
+    const ignored = (await dispatch(handler, 'GET', '/api/my-summary?today=1999-01-01&internId=2')).json().summary;
+    assert.equal(ignored.intern.id, 1);
+    assert.equal(ignored.stats.remaining_days, expectedRemaining);
+
+    // Student 2 only sees student 2 data
+    await loginAs(handler, 'mahasiswa2', 'mahasiswa123');
+    const res2 = await dispatch(handler, 'GET', '/api/my-summary?internId=1');
+    assert.equal(res2.status, 200);
+    const s2 = res2.json().summary;
+    assert.equal(s2.intern.id, 2);
+    assert.equal(s2.intern.name, 'Farrell Rafizaka A');
+    assert.ok(!res2.text().includes('Lintang'));
+    assert.ok(s2.stats.late_days >= 1);
+
+    // Admin is not a student account
+    await loginAs(handler, 'admin', 'admin123');
+    assert.equal((await dispatch(handler, 'GET', '/api/my-summary')).status, 403);
   } finally {
     handler.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });

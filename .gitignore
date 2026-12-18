@@ -6,6 +6,7 @@ npm-debug.log*
 data/*.db
 data/*.db-*
 uploads/*
+backups/
 !uploads/.gitkeep
 !data/.gitkeep
 

@@ -5,6 +5,7 @@ const MONTH_NAMES_ID = [
 ];
 
 const state = {
+  user: null,
   dashboard: null,
   records: [],
   selectedInternId: null,
@@ -13,6 +14,8 @@ const state = {
   selectedFile: null,
   previewObjectUrl: null,
   calendarMonth: null, // YYYY-MM
+  backups: [],
+  personalSummary: null,
 };
 
 function escapeHtml(value) {
@@ -111,6 +114,47 @@ async function apiFetch(url, options = {}) {
   return data;
 }
 
+function isAdmin() {
+  return Boolean(state.user && state.user.role === 'admin');
+}
+
+function clearStudentSummary() {
+  state.personalSummary = null;
+  const card = document.getElementById('student-summary-card');
+  if (card) card.classList.add('hidden');
+  const stats = document.getElementById('student-summary-stats');
+  if (stats) stats.innerHTML = '';
+  const subtitle = document.getElementById('student-summary-subtitle');
+  if (subtitle) subtitle.textContent = 'Data kehadiran milik Anda sendiri.';
+}
+
+function showLoginScreen() {
+  clearStudentSummary();
+  document.getElementById('app-shell').classList.add('hidden');
+  document.getElementById('login-screen').classList.remove('hidden');
+  document.body.classList.remove('role-student');
+}
+
+function showAppScreen() {
+  document.getElementById('login-screen').classList.add('hidden');
+  document.getElementById('app-shell').classList.remove('hidden');
+  document.body.classList.toggle('role-student', !isAdmin());
+
+  const roleLabel = isAdmin() ? 'Admin / Pembimbing' : 'Mahasiswa';
+  const nameLabel = isAdmin()
+    ? state.user.username
+    : (state.user.intern_name || state.user.username);
+  document.getElementById('sidebar-user-name').textContent = nameLabel;
+  document.getElementById('sidebar-user-role').textContent = roleLabel;
+
+  document.querySelectorAll('.tab-btn[data-tab="pengaturan"]').forEach((btn) => {
+    btn.classList.toggle('hidden', !isAdmin());
+  });
+  if (!isAdmin() && document.querySelector('.tab-btn.active')?.dataset.tab === 'pengaturan') {
+    document.querySelector('.tab-btn[data-tab="absen"]').click();
+  }
+}
+
 // Live clock
 function updateLiveClock() {
   const now = new Date();
@@ -142,21 +186,19 @@ function setTimeMode(mode) {
   const input = document.getElementById('input-time');
   const presets = document.getElementById('time-presets');
   const hint = document.getElementById('time-mode-hint');
-  const autoBtn = document.getElementById('btn-time-auto');
-  const manualBtn = document.getElementById('btn-time-manual');
-
-  autoBtn.classList.toggle('active', state.timeMode === 'auto');
-  manualBtn.classList.toggle('active', state.timeMode === 'manual');
+  const toggleBtn = document.getElementById('btn-time-toggle');
 
   if (state.timeMode === 'auto') {
     input.readOnly = true;
     input.value = getNowTimeStr();
     presets.classList.add('hidden');
-    hint.textContent = 'Mengikuti jam live saat ini (24 jam). Klik "Edit Jam Sendiri" untuk mengubah manual.';
+    hint.textContent = 'Otomatis mengikuti jam saat ini (24 jam).';
+    toggleBtn.textContent = 'Manual';
   } else {
     input.readOnly = false;
     presets.classList.remove('hidden');
-    hint.textContent = 'Ketik jam manual format 24 jam (HH:MM atau HH:MM:SS, contoh 08:00:00) atau pilih cepat di atas.';
+    hint.textContent = 'Ketik jam 24 jam (contoh 08:00:00) atau pilih preset.';
+    toggleBtn.textContent = 'Otomatis';
     input.focus();
   }
 }
@@ -181,11 +223,33 @@ async function loadAllData() {
   renderInternCards();
   renderFormInternSelector();
   syncFormStatusHint();
+  renderHeroPanel();
   renderTodayPanel();
+  renderQuickSummary();
+  renderLatestActivity();
+  renderWeeklyTrend();
   populateFilterInterns();
   renderHistory();
   renderCalendarAndRecap();
   renderSettings();
+  if (isAdmin()) {
+    clearStudentSummary();
+  } else {
+    try {
+      const personal = await apiFetch('/api/my-summary');
+      state.personalSummary = personal.summary;
+      renderStudentSummary();
+    } catch {
+      clearStudentSummary();
+    }
+  }
+  if (isAdmin()) {
+    try {
+      await loadBackups();
+    } catch (err) {
+      showAlert('backup-alert', err.message, 'error');
+    }
+  }
 }
 
 function renderHeader() {
@@ -219,62 +283,278 @@ function renderInternCards() {
       statusBadge = '<span class="badge badge-warning">Sudah Masuk • Belum Pulang</span>';
     }
 
-    const inText = today?.check_in_time ? `Masuk ${today.check_in_time.slice(0, 5)}` : 'Masuk -';
-    const outText = today?.check_out_time ? `Pulang ${today.check_out_time.slice(0, 5)}` : 'Pulang -';
-
     return `
       <article class="intern-card">
-        <div class="intern-card-top">
-          <div class="intern-identity">
-            <div class="avatar" style="background:${escapeHtml(intern.accent_color)}">
-              ${escapeHtml(getInitials(intern.name))}
-            </div>
-            <div>
-              <h3>Mahasiswa ${intern.slot_number}: ${escapeHtml(intern.name)}</h3>
-              <div class="intern-meta">NIM ${escapeHtml(intern.nim)} • ${escapeHtml(intern.role)}</div>
-            </div>
+        <div class="intern-identity">
+          <div class="avatar" style="background:${escapeHtml(intern.accent_color)}">
+            ${escapeHtml(getInitials(intern.name))}
           </div>
+          <h3>${escapeHtml(intern.name)}</h3>
+        </div>
+        <div class="intern-card-right">
           ${statusBadge}
         </div>
+      </article>
+    `;
+  }).join('');
+}
 
-        <div class="intern-stats-row">
-          <div class="mini-stat">
-            <strong>${intern.stats.total_days}</strong>
-            <span>Hari Hadir</span>
-          </div>
-          <div class="mini-stat">
-            <strong>${intern.stats.on_time}</strong>
-            <span>Tepat Waktu</span>
-          </div>
-          <div class="mini-stat">
-            <strong>${intern.stats.late}</strong>
-            <span>Terlambat</span>
-          </div>
-          <div class="mini-stat">
-            <strong>${intern.stats.avg_hours} j</strong>
-            <span>Rata-rata</span>
-          </div>
+function renderHeroPanel() {
+  const today = getTodayIso();
+  const info = inspectWeekday(today);
+  document.getElementById('hero-date-line').textContent =
+    `${info ? info.dayName : ''}, ${formatDateId(today)} • ${info && info.isWorkday ? 'Hari kerja aktif' : 'Hari libur'}`;
+
+  const list = document.getElementById('hero-interns');
+  list.innerHTML = state.dashboard.interns.map((intern) => {
+    const rec = intern.today;
+    let badge = '<span class="badge badge-neutral">Belum Hadir</span>';
+    let btnLabel = 'Isi Absen Masuk';
+    if (rec && rec.check_in_time && rec.check_out_time) {
+      badge = '<span class="badge badge-success">Lengkap</span>';
+      btnLabel = 'Buka Form';
+    } else if (rec && rec.check_in_time) {
+      badge = '<span class="badge badge-warning">Sudah Masuk</span>';
+      btnLabel = 'Isi Absen Pulang';
+    }
+    const parts = [];
+    if (rec && rec.check_in_time) parts.push(`Masuk ${rec.check_in_time.slice(0, 5)}`);
+    if (rec && rec.check_out_time) parts.push(`Pulang ${rec.check_out_time.slice(0, 5)}`);
+    const timeLine = parts.length > 0 ? parts.join(' • ') : 'Belum ada absensi hari ini';
+
+    return `
+      <article class="hero-intern">
+        <div class="avatar" style="background:${escapeHtml(intern.accent_color)}">
+          ${escapeHtml(getInitials(intern.name))}
         </div>
-
-        <div class="intern-today-bar">
-          <span>Hari ini: <strong>${escapeHtml(inText)}</strong> • <strong>${escapeHtml(outText)}</strong></span>
-          <button type="button" class="btn-secondary btn-sm quick-select-intern" data-id="${intern.id}">
-            Pilih Absen
+        <div class="hero-intern-info">
+          <strong>${escapeHtml(intern.name)}</strong>
+          <small>${escapeHtml(intern.nim)} • ${escapeHtml(timeLine)}</small>
+        </div>
+        <div class="hero-intern-action">
+          ${badge}
+          <button type="button" class="btn-primary btn-sm hero-open-form" data-id="${intern.id}">
+            ${btnLabel}
           </button>
         </div>
       </article>
     `;
   }).join('');
 
-  grid.querySelectorAll('.quick-select-intern').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.selectedInternId = Number(btn.dataset.id);
-      document.querySelector('[data-tab="absen"]').click();
-      renderFormInternSelector();
-      autoPickAttendanceType();
-      syncFormStatusHint();
+  list.querySelectorAll('.hero-open-form').forEach((btn) => {
+    btn.addEventListener('click', () => openAttendanceModal(Number(btn.dataset.id)));
+  });
+}
+
+function renderLatestActivity() {
+  const container = document.getElementById('latest-activity-list');
+  const latest = [...state.records]
+    .sort((a, b) =>
+      String(b.date).localeCompare(String(a.date)) ||
+      String(b.check_in_time || '').localeCompare(String(a.check_in_time || ''))
+    )
+    .slice(0, 5);
+
+  if (latest.length === 0) {
+    container.innerHTML = '<p class="muted">Belum ada aktivitas absensi.</p>';
+    return;
+  }
+
+  container.innerHTML = latest.map((rec) => {
+    const inTime = rec.check_in_time ? rec.check_in_time.slice(0, 5) : '-';
+    const outTime = rec.check_out_time ? rec.check_out_time.slice(0, 5) : null;
+    const badgeClass = rec.status === 'Terlambat' ? 'badge-warning' : 'badge-success';
+
+    return `
+      <div class="latest-item">
+        <div class="latest-date">${escapeHtml(formatDateId(rec.date))}</div>
+        <div class="latest-info">
+          <strong>${escapeHtml(rec.intern_name)}</strong>
+          <small>Masuk ${escapeHtml(inTime)}${outTime ? ` • Pulang ${escapeHtml(outTime)}` : ''}</small>
+        </div>
+        <span class="badge ${badgeClass}">${escapeHtml(rec.status || 'Hadir')}</span>
+      </div>
+    `;
+  }).join('');
+}
+
+function toIsoDate(dt) {
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getWeekStartIso(dateStr) {
+  const dt = parseIsoDate(dateStr);
+  if (!dt) return null;
+  const day = dt.getDay();
+  dt.setDate(dt.getDate() + (day === 0 ? -6 : 1 - day));
+  return toIsoDate(dt);
+}
+
+function formatWeekRange(startIso) {
+  const start = parseIsoDate(startIso);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 6);
+  const shortMonth = (d) => MONTH_NAMES_ID[d.getMonth()].slice(0, 3);
+  return `${start.getDate()} ${shortMonth(start)} – ${end.getDate()} ${shortMonth(end)} ${end.getFullYear()}`;
+}
+
+function renderWeeklyTrend() {
+  const counts = new Map();
+  state.records.forEach((rec) => {
+    const week = getWeekStartIso(rec.date);
+    if (!week) return;
+    const entry = counts.get(week) || { total: 0, onTime: 0, late: 0 };
+    entry.total += 1;
+    if (rec.status === 'Terlambat') entry.late += 1;
+    else entry.onTime += 1;
+    counts.set(week, entry);
+  });
+
+  const weeksNewestFirst = [];
+  const cursor = parseIsoDate(getWeekStartIso(getTodayIso()));
+  for (let i = 0; i < 4; i += 1) {
+    weeksNewestFirst.push(toIsoDate(cursor));
+    cursor.setDate(cursor.getDate() - 7);
+  }
+  const chartWeeks = [...weeksNewestFirst].reverse();
+  const values = chartWeeks.map((week) => counts.get(week) || { total: 0, onTime: 0, late: 0 });
+
+  const series = [
+    { key: 'total', label: 'Hari Hadir', color: '#4f46e5' },
+    { key: 'onTime', label: 'Tepat Waktu', color: '#059669' },
+    { key: 'late', label: 'Terlambat', color: '#d97706' },
+  ];
+
+  document.getElementById('weekly-legend').innerHTML = series.map((s) =>
+    `<span><i class="legend-dot" style="background:${s.color}"></i>${s.label}</span>`
+  ).join('');
+
+  const W = 720, H = 240;
+  const pad = { l: 36, r: 20, t: 28, b: 38 };
+  const innerW = W - pad.l - pad.r;
+  const innerH = H - pad.t - pad.b;
+  const maxVal = Math.max(4, ...values.flatMap((v) => [v.total, v.onTime, v.late]));
+  const x = (i) => pad.l + (innerW * i) / (chartWeeks.length - 1);
+  const y = (v) => pad.t + innerH - (v / maxVal) * innerH;
+
+  let svg = '';
+  for (let t = 0; t <= maxVal; t += 1) {
+    const yy = y(t);
+    svg += `<line x1="${pad.l}" y1="${yy}" x2="${W - pad.r}" y2="${yy}" stroke="#e2e8f0" stroke-width="1" />`;
+    svg += `<text x="${pad.l - 8}" y="${yy + 4}" text-anchor="end" font-size="11" fill="#64748b">${t}</text>`;
+  }
+  chartWeeks.forEach((week, i) => {
+    const isFirst = i === 0;
+    const isLast = i === chartWeeks.length - 1;
+    const label = isLast ? 'Minggu ini' : formatWeekRange(week).replace(/ \d{4}$/, '');
+    const anchor = isFirst ? 'start' : isLast ? 'end' : 'middle';
+    svg += `<text x="${x(i)}" y="${H - 12}" text-anchor="${anchor}" font-size="11" fill="#64748b">${label}</text>`;
+  });
+
+  const placedLabels = new Set();
+  series.forEach((s) => {
+    const pts = values.map((v, i) => `${x(i)},${y(v[s.key])}`).join(' ');
+    svg += `<polyline points="${pts}" fill="none" stroke="${s.color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />`;
+    values.forEach((v, i) => {
+      const cx = x(i);
+      const cy = y(v[s.key]);
+      svg += `<circle cx="${cx}" cy="${cy}" r="4.5" fill="${s.color}" stroke="#fff" stroke-width="1.5"><title>${s.label} • ${formatWeekRange(chartWeeks[i])}: ${v[s.key]}</title></circle>`;
+      const key = `${cx},${cy}`;
+      if (placedLabels.has(key)) return;
+      placedLabels.add(key);
+      svg += `<text x="${cx}" y="${cy - 10}" text-anchor="middle" font-size="11" font-weight="700" fill="${s.color}">${v[s.key]}</text>`;
     });
   });
+  document.getElementById('weekly-chart').innerHTML = svg;
+
+  const filter = document.getElementById('weekly-week-filter');
+  const dayList = document.getElementById('weekly-day-list');
+  let selectedWeek = 'all';
+
+  function renderDayNotes() {
+    const weekSet = new Set(weeksNewestFirst);
+    const filtered = state.records.filter((rec) => {
+      const week = getWeekStartIso(rec.date);
+      if (!weekSet.has(week)) return false;
+      return selectedWeek === 'all' || week === selectedWeek;
+    });
+    if (filtered.length === 0) {
+      dayList.innerHTML = '<p class="muted">Belum ada catatan kegiatan pada minggu ini.</p>';
+      return;
+    }
+
+    const byDate = new Map();
+    filtered.forEach((rec) => {
+      if (!byDate.has(rec.date)) byDate.set(rec.date, []);
+      byDate.get(rec.date).push(rec);
+    });
+    const dates = [...byDate.keys()].sort((a, b) => b.localeCompare(a));
+
+    dayList.innerHTML = dates.map((date) => {
+      const entries = byDate.get(date).map((rec) => {
+        const notes = [];
+        if (rec.check_in_note) notes.push(rec.check_in_note);
+        if (rec.check_out_note) notes.push(rec.check_out_note);
+        const noteHtml = notes.length > 0
+          ? notes.map((n) => `<p>${escapeHtml(n)}</p>`).join('')
+          : '<p>Tidak ada catatan.</p>';
+        return `
+          <div class="day-entry">
+            <strong>${escapeHtml(rec.intern_name)}</strong>
+            ${noteHtml}
+          </div>
+        `;
+      }).join('');
+      return `
+        <div class="day-group">
+          <div class="day-head">
+            <strong>${escapeHtml(formatDateId(date))}</strong>
+            <span class="muted">${escapeHtml(byDate.get(date)[0].day_name || '')}</span>
+          </div>
+          ${entries}
+        </div>
+      `;
+    }).join('');
+  }
+
+  const options = [{ value: 'all', label: 'Semua' }].concat(
+    weeksNewestFirst.map((week) => ({
+      value: week,
+      label: week === weeksNewestFirst[0] ? 'Minggu ini' : formatWeekRange(week).replace(/ \d{4}$/, ''),
+    }))
+  );
+  filter.innerHTML = options.map((opt) =>
+    `<button type="button" class="week-chip ${opt.value === selectedWeek ? 'active' : ''}" data-week="${opt.value}">${opt.label}</button>`
+  ).join('');
+  filter.querySelectorAll('.week-chip').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectedWeek = btn.dataset.week;
+      filter.querySelectorAll('.week-chip').forEach((b) => b.classList.toggle('active', b === btn));
+      renderDayNotes();
+    });
+  });
+  renderDayNotes();
+}
+
+function openAttendanceModal(internId) {
+  if (internId) state.selectedInternId = internId;
+  renderFormInternSelector();
+  autoPickAttendanceType();
+  syncFormStatusHint();
+  document.getElementById('form-modal').classList.remove('hidden');
+  document.body.classList.add('modal-open');
+  const box = document.querySelector('.form-modal-box');
+  if (box) box.scrollTop = 0;
+  const closeBtn = document.getElementById('btn-close-form-modal');
+  if (closeBtn) closeBtn.focus();
+}
+
+function closeAttendanceModal() {
+  document.getElementById('form-modal').classList.add('hidden');
+  document.body.classList.remove('modal-open');
 }
 
 function renderFormInternSelector() {
@@ -318,11 +598,11 @@ function setAttendanceType(type) {
   const submitBtn = document.getElementById('btn-submit-absen');
   const labelNote = document.getElementById('label-note');
   if (type === 'in') {
-    submitBtn.textContent = 'Kirim Absensi Masuk + Foto Time Mark';
-    labelNote.textContent = 'Rencana / Catatan Awal Kerja (Opsional)';
+    submitBtn.textContent = 'Kirim Absensi Masuk';
+    labelNote.textContent = 'Catatan Awal Kerja (Opsional)';
   } else {
-    submitBtn.textContent = 'Kirim Absensi Pulang + Foto Time Mark';
-    labelNote.textContent = 'Logbook / Ringkasan Kegiatan Hari Ini';
+    submitBtn.textContent = 'Kirim Absensi Pulang';
+    labelNote.textContent = 'Logbook Kegiatan Hari Ini';
   }
 }
 
@@ -339,45 +619,128 @@ function autoPickAttendanceType() {
 function syncFormStatusHint() {
   const dateStr = document.getElementById('input-date').value;
   const info = inspectWeekday(dateStr);
-  const dateFeedback = document.getElementById('date-weekday-feedback');
   const submitBtn = document.getElementById('btn-submit-absen');
+  const hintBox = document.getElementById('form-day-status-hint');
+  let datePart = '';
+  let hintClass = 'status-hint';
 
   if (!info) {
-    dateFeedback.textContent = 'Pilih tanggal yang valid.';
-    dateFeedback.className = 'field-hint err';
+    datePart = 'Pilih tanggal yang valid.';
+    hintClass += ' err';
     submitBtn.disabled = true;
   } else if (!info.isWorkday) {
-    dateFeedback.textContent = `Hari ${info.dayName} (Akhir Pekan) — Absensi hanya berlaku Senin – Jum'at.`;
-    dateFeedback.className = 'field-hint err';
+    datePart = `Hari ${info.dayName} (Akhir Pekan) — Absensi hanya berlaku Senin – Jum'at.`;
+    hintClass += ' err';
     submitBtn.disabled = true;
   } else {
-    dateFeedback.textContent = `Hari kerja valid: ${info.dayName}, ${formatDateId(dateStr)}`;
-    dateFeedback.className = 'field-hint ok';
+    datePart = `Hari kerja valid: ${info.dayName}, ${formatDateId(dateStr)}.`;
+    hintClass += ' ok';
     submitBtn.disabled = false;
   }
 
   const intern = state.dashboard.interns.find((i) => i.id === state.selectedInternId);
   const existing = findRecordFor(state.selectedInternId, dateStr);
-  const hintBox = document.getElementById('form-day-status-hint');
+  let attendPart = '';
 
-  if (!intern) return;
-
-  if (!existing) {
-    if (state.selectedType === 'out') {
-      hintBox.textContent = `${intern.name} belum Absen Masuk pada ${formatDateId(dateStr)}. Silakan lakukan Absen Masuk dahulu.`;
+  if (intern) {
+    if (!existing) {
+      if (state.selectedType === 'out') {
+        attendPart = `${intern.name} belum Absen Masuk pada ${formatDateId(dateStr)}. Silakan lakukan Absen Masuk dahulu.`;
+      } else {
+        attendPart = `${intern.name} belum absen pada ${formatDateId(dateStr)}. Siap untuk Absen Masuk.`;
+      }
+    } else if (existing.check_in_time && !existing.check_out_time) {
+      attendPart =
+        `${intern.name} sudah Absen Masuk pukul ${existing.check_in_time}. ` +
+        (state.selectedType === 'out'
+          ? 'Silakan unggah foto RaamzTimark untuk Absen Pulang.'
+          : 'Mengirim Absen Masuk lagi akan memperbarui data masuk.');
     } else {
-      hintBox.textContent = `${intern.name} belum absen pada ${formatDateId(dateStr)}. Siap untuk Absen Masuk.`;
+      attendPart =
+        `${intern.name} sudah lengkap Absen Masuk (${existing.check_in_time}) & Pulang (${existing.check_out_time}) pada tanggal ini.`;
     }
-  } else if (existing.check_in_time && !existing.check_out_time) {
-    hintBox.textContent =
-      `${intern.name} sudah Absen Masuk pukul ${existing.check_in_time}. ` +
-      (state.selectedType === 'out'
-        ? 'Silakan unggah foto Time Mark untuk Absen Pulang.'
-        : 'Mengirim Absen Masuk lagi akan memperbarui data masuk.');
-  } else {
-    hintBox.textContent =
-      `${intern.name} sudah lengkap Absen Masuk (${existing.check_in_time}) & Pulang (${existing.check_out_time}) pada tanggal ini.`;
   }
+
+  hintBox.className = hintClass;
+  hintBox.replaceChildren();
+  const dateLine = document.createElement('span');
+  dateLine.className = 'hint-date';
+  dateLine.textContent = datePart;
+  hintBox.appendChild(dateLine);
+  if (attendPart) {
+    const attendLine = document.createElement('span');
+    attendLine.textContent = attendPart;
+    hintBox.appendChild(attendLine);
+  }
+}
+
+function formatDurationText(totalMinutes) {
+  const mins = Math.max(0, Number(totalMinutes) || 0);
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  if (h === 0) return `${m} m`;
+  if (m === 0) return `${h} j`;
+  return `${h} j ${m} m`;
+}
+
+function renderStudentSummary() {
+  const card = document.getElementById('student-summary-card');
+  const summary = state.personalSummary;
+  if (!summary) {
+    card.classList.add('hidden');
+    return;
+  }
+  const { intern, stats, period } = summary;
+  document.getElementById('student-summary-subtitle').textContent =
+    `${intern.name} (${intern.nim}) • Periode ${formatDateId(period.start_date)} – ${formatDateId(period.end_date)}`;
+  document.getElementById('student-summary-stats').innerHTML = `
+    <div class="personal-stat">
+      <strong>${stats.present_days}</strong>
+      <span>Hari Hadir</span>
+    </div>
+    <div class="personal-stat">
+      <strong>${stats.late_days}</strong>
+      <span>Terlambat</span>
+    </div>
+    <div class="personal-stat">
+      <strong>${formatDurationText(stats.total_minutes)}</strong>
+      <span>Total Jam Kerja</span>
+    </div>
+    <div class="personal-stat">
+      <strong>${stats.remaining_days}</strong>
+      <span>Sisa Hari Magang</span>
+    </div>
+  `;
+  card.classList.remove('hidden');
+}
+
+function renderQuickSummary() {
+  const container = document.getElementById('quick-summary');
+  const { interns } = state.dashboard;
+
+  container.innerHTML = interns.map((intern) => `
+    <div class="quick-intern">
+      <div class="quick-intern-name">${escapeHtml(intern.name)}</div>
+      <div class="quick-stats">
+        <div class="quick-stat">
+          <strong>${intern.stats.total_days}</strong>
+          <span>Hari Hadir</span>
+        </div>
+        <div class="quick-stat">
+          <strong>${intern.stats.on_time}</strong>
+          <span>Tepat Waktu</span>
+        </div>
+        <div class="quick-stat">
+          <strong>${intern.stats.late}</strong>
+          <span>Terlambat</span>
+        </div>
+        <div class="quick-stat">
+          <strong>${intern.stats.avg_hours} j</strong>
+          <span>Rata-rata Jam</span>
+        </div>
+      </div>
+    </div>
+  `).join('');
 }
 
 function renderTodayPanel() {
@@ -420,7 +783,7 @@ function renderTodayPanel() {
   }).join('');
 }
 
-// Photo handling + optional Time Mark watermark
+// Photo handling + optional RaamzTimark watermark
 function handleSelectedFile(file) {
   if (!file) return;
   const allowed = ['image/jpeg', 'image/png', 'image/webp'];
@@ -490,7 +853,7 @@ async function applyTimeMarkWatermark(file, meta) {
 
   ctx.fillStyle = '#94a3b8';
   ctx.font = `${Math.max(11, fontSmall - 1)}px "Segoe UI", sans-serif`;
-  ctx.fillText(`TIME MARK REMOTE • ${meta.location}`, 38, h - barH + 34 + fontBig + fontSmall * 2);
+  ctx.fillText(`RAAMZTIMARK REMOTE • ${meta.location}`, 38, h - barH + 34 + fontBig + fontSmall * 2);
 
   return new Promise((resolve) => {
     canvas.toBlob((blob) => {
@@ -503,7 +866,8 @@ async function applyTimeMarkWatermark(file, meta) {
 function populateFilterInterns() {
   const select = document.getElementById('filter-intern');
   const current = select.value;
-  select.innerHTML = '<option value="">Semua Mahasiswa (2 Orang)</option>' +
+  const total = state.dashboard.interns.length;
+  select.innerHTML = `<option value="">Semua Mahasiswa (${total} Orang)</option>` +
     state.dashboard.interns.map((i) =>
       `<option value="${i.id}">Mahasiswa ${i.slot_number}: ${escapeHtml(i.name)}</option>`
     ).join('');
@@ -532,60 +896,76 @@ function renderHistory() {
     return;
   }
 
-  container.innerHTML = rows.map((r) => {
+  const rowsHtml = rows.map((r) => {
     const duration = computeDurationLabel(r.check_in_time, r.check_out_time);
     const badgeClass = r.status === 'Terlambat' ? 'badge-warning' : 'badge-success';
 
     const inPhotoHtml = r.check_in_photo
       ? `<img src="${escapeHtml(r.check_in_photo)}" alt="Foto Masuk" class="zoomable-img" data-title="${escapeHtml(r.intern_name)} • Absen Masuk" data-sub="${escapeHtml(r.day_name)}, ${escapeHtml(formatDateId(r.date))} • ${escapeHtml(r.check_in_time)}" data-meta="${escapeHtml(r.check_in_location || '')} — ${escapeHtml(r.check_in_note || '')}" />`
-      : `<div class="photo-panel-empty">Belum ada foto masuk</div>`;
+      : `<div class="thumb-empty">-</div>`;
 
     const outPhotoHtml = r.check_out_photo
       ? `<img src="${escapeHtml(r.check_out_photo)}" alt="Foto Pulang" class="zoomable-img" data-title="${escapeHtml(r.intern_name)} • Absen Pulang" data-sub="${escapeHtml(r.day_name)}, ${escapeHtml(formatDateId(r.date))} • ${escapeHtml(r.check_out_time)}" data-meta="${escapeHtml(r.check_out_location || '')} — ${escapeHtml(r.check_out_note || '')}" />`
-      : `<div class="photo-panel-empty">Belum absen pulang</div>`;
+      : `<div class="thumb-empty">-</div>`;
 
     return `
-      <article class="history-card">
-        <div class="history-head">
-          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-            <span class="avatar" style="background:${escapeHtml(r.intern_color)}; width:32px; height:32px; font-size:0.78rem;">
-              ${escapeHtml(getInitials(r.intern_name))}
-            </span>
-            <div>
-              <strong>${escapeHtml(r.intern_name)}</strong>
-              <span class="muted"> • ${escapeHtml(r.day_name)}, ${escapeHtml(formatDateId(r.date))}</span>
-            </div>
-            <span class="badge ${badgeClass}">${escapeHtml(r.status)}</span>
-            <span class="badge badge-neutral">Durasi: ${escapeHtml(duration)}</span>
+      <tr>
+        <td>
+          <strong>${escapeHtml(formatDateId(r.date))}</strong>
+          <small>${escapeHtml(r.day_name)}</small>
+        </td>
+        <td>
+          <strong>${escapeHtml(r.intern_name)}</strong>
+          <small>${escapeHtml(r.intern_nim || '')}</small>
+        </td>
+        <td>
+          <strong>${escapeHtml(r.check_in_time || '-')}</strong>
+          <small>${escapeHtml(r.check_in_location || '-')}</small>
+          ${r.check_in_note ? `<small class="history-note">${escapeHtml(r.check_in_note)}</small>` : ''}
+        </td>
+        <td>
+          <strong>${escapeHtml(r.check_out_time || 'Belum Absen')}</strong>
+          <small>${escapeHtml(r.check_out_location || '-')}</small>
+          ${r.check_out_note ? `<small class="history-note">${escapeHtml(r.check_out_note)}</small>` : ''}
+        </td>
+        <td>${escapeHtml(duration)}</td>
+        <td><span class="badge ${badgeClass}">${escapeHtml(r.status)}</span></td>
+        <td>
+          <div class="history-thumbs">
+            <div class="history-thumb">${inPhotoHtml}<small>Masuk</small></div>
+            <div class="history-thumb">${outPhotoHtml}<small>Pulang</small></div>
           </div>
+        </td>
+        ${isAdmin() ? `
+        <td>
           <div class="history-actions">
             <button type="button" class="btn-link edit-record-btn" data-id="${r.id}">Edit Jam</button>
             <button type="button" class="btn-link danger delete-record-btn" data-id="${r.id}">Hapus</button>
           </div>
-        </div>
-
-        <div class="history-body">
-          <div class="photo-panel">
-            ${inPhotoHtml}
-            <div class="photo-info">
-              <strong>Absen Masuk: ${escapeHtml(r.check_in_time || '-')}</strong>
-              <span class="muted">${escapeHtml(r.check_in_location || '-')}</span>
-              <p>${escapeHtml(r.check_in_note || 'Tidak ada catatan.')}</p>
-            </div>
-          </div>
-
-          <div class="photo-panel">
-            ${outPhotoHtml}
-            <div class="photo-info">
-              <strong>Absen Pulang: ${escapeHtml(r.check_out_time || 'Belum Absen')}</strong>
-              <span class="muted">${escapeHtml(r.check_out_location || '-')}</span>
-              <p>${escapeHtml(r.check_out_note || 'Belum ada logbook pulang.')}</p>
-            </div>
-          </div>
-        </div>
-      </article>
+        </td>` : ''}
+      </tr>
     `;
   }).join('');
+
+  container.innerHTML = `
+    <div class="table-wrap">
+      <table class="history-table">
+        <thead>
+          <tr>
+            <th>Tanggal</th>
+            <th>Mahasiswa</th>
+            <th>Masuk</th>
+            <th>Pulang</th>
+            <th>Durasi</th>
+            <th>Status</th>
+            <th>Foto</th>
+            ${isAdmin() ? '<th>Aksi</th>' : ''}
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    </div>
+  `;
 
   container.querySelectorAll('.edit-record-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -763,7 +1143,7 @@ function openPdfReportPreview(records, filterDesc) {
   sheet.innerHTML = `
     <div class="pdf-header">
       <div>
-        <h2>LAPORAN ABSENSI MAGANG REMOTE (TIME MARK)</h2>
+        <h2>LAPORAN ABSENSI MAGANG REMOTE (RAAMZTIMARK)</h2>
         <div class="pdf-meta-grid">
           <div><strong>Program:</strong> ${escapeHtml(settings.internship_title)}</div>
           <div><strong>Instansi Mitra:</strong> ${escapeHtml(settings.company_name)}</div>
@@ -785,8 +1165,8 @@ function openPdfReportPreview(records, filterDesc) {
           <th style="width:28px;">No</th>
           <th style="width:86px;">Tanggal &amp; Hari</th>
           <th style="width:130px;">Mahasiswa</th>
-          <th>Absen Masuk &amp; Foto Time Mark</th>
-          <th>Absen Pulang &amp; Foto Time Mark</th>
+          <th>Absen Masuk &amp; Foto RaamzTimark</th>
+          <th>Absen Pulang &amp; Foto RaamzTimark</th>
           <th style="width:54px;">Durasi</th>
           <th style="width:95px;">Status &amp; Ket.</th>
         </tr>
@@ -795,7 +1175,7 @@ function openPdfReportPreview(records, filterDesc) {
     </table>
 
     <div class="pdf-footer-sign">
-      <span>Dicetak dari Sistem Absensi Magang Remote (Time Mark)</span>
+      <span>Dicetak dari Sistem Absensi Magang Remote (RaamzTimark)</span>
       <span>Total Baris Laporan: ${records.length} catatan kehadiran</span>
     </div>
   `;
@@ -805,8 +1185,15 @@ function openPdfReportPreview(records, filterDesc) {
 
 // Settings
 function renderSettings() {
-  const { interns, settings } = state.dashboard;
   const container = document.getElementById('intern-settings-forms');
+  if (!isAdmin()) {
+    container.innerHTML = '';
+    document.getElementById('backup-list-body').innerHTML = '';
+    showAlert('backup-alert', '', '');
+    state.backups = [];
+    return;
+  }
+  const { interns, settings } = state.dashboard;
 
   container.innerHTML = interns.map((intern) => `
     <form class="intern-setting-box intern-edit-form" data-id="${intern.id}">
@@ -870,8 +1257,138 @@ function renderSettings() {
   document.getElementById('set-tolerance').value = settings.late_tolerance_minutes;
 }
 
+function formatBytes(bytes) {
+  const n = Number(bytes) || 0;
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function formatBackupTime(iso) {
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return '-';
+  return dt.toLocaleString('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+async function loadBackups() {
+  showAlert('backup-alert', '', '');
+  const data = await apiFetch('/api/backups');
+  state.backups = data.backups || [];
+  renderBackups();
+}
+
+function renderBackups() {
+  const tbody = document.getElementById('backup-list-body');
+  if (!state.backups.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="muted">Belum ada backup. Klik "Buat Backup Sekarang".</td></tr>';
+    return;
+  }
+  tbody.innerHTML = state.backups.map((b) => {
+    const c = b.counts;
+    const isi = c
+      ? `${c.interns ?? 0} mahasiswa • ${c.attendance ?? 0} absensi • ${c.photos ?? 0} foto`
+      : '-';
+    const noteLabel = b.note ? `<br><small class="muted">${escapeHtml(b.note)}</small>` : '';
+    return `
+      <tr>
+        <td><strong>${escapeHtml(b.name)}</strong>${noteLabel}</td>
+        <td>${escapeHtml(formatBackupTime(b.createdAt))}</td>
+        <td>${escapeHtml(isi)}</td>
+        <td>${escapeHtml(formatBytes(b.sizeBytes))}</td>
+        <td>
+          <div class="backup-actions">
+            <button type="button" class="btn-secondary btn-sm" data-backup-action="download" data-backup-name="${escapeHtml(b.name)}">Unduh</button>
+            <button type="button" class="btn-teal btn-sm" data-backup-action="restore" data-backup-name="${escapeHtml(b.name)}">Pulihkan</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+async function refreshAfterRestore() {
+  state.selectedInternId = null;
+  state.calendarMonth = null;
+  const filterIntern = document.getElementById('filter-intern');
+  if (filterIntern) filterIntern.value = '';
+  try {
+    await loadAllData();
+  } catch {
+    showLoginScreen();
+  }
+}
+
 // Event Bindings
 function initEvents() {
+  // Login & logout
+  document.getElementById('login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    showAlert('login-alert', '', '');
+    const btn = document.getElementById('btn-login');
+    btn.disabled = true;
+    try {
+      const data = await apiFetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: document.getElementById('login-username').value,
+          password: document.getElementById('login-password').value,
+        }),
+      });
+      state.user = data.user;
+      state.calendarMonth = null;
+      document.getElementById('login-password').value = '';
+      showAppScreen();
+      await loadAllData();
+      autoPickAttendanceType();
+      syncFormStatusHint();
+      showToast(`Selamat datang, ${state.user.intern_name || state.user.username}.`);
+    } catch (err) {
+      showAlert('login-alert', err.message, 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById('btn-logout').addEventListener('click', async () => {
+    try {
+      await apiFetch('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // Ignore logout errors; show login anyway
+    }
+    state.user = null;
+    state.dashboard = null;
+    state.records = [];
+    state.selectedInternId = null;
+    state.calendarMonth = null;
+    closeSidebar();
+    showLoginScreen();
+  });
+
+  // Side bar (mobile)
+  const sidebar = document.getElementById('sidebar');
+  const sidebarBackdrop = document.getElementById('sidebar-backdrop');
+  const sidebarToggle = document.getElementById('btn-sidebar-toggle');
+  function openSidebar() {
+    sidebar.classList.add('open');
+    sidebarBackdrop.classList.remove('hidden');
+    sidebarToggle.setAttribute('aria-expanded', 'true');
+  }
+  function closeSidebar() {
+    sidebar.classList.remove('open');
+    sidebarBackdrop.classList.add('hidden');
+    sidebarToggle.setAttribute('aria-expanded', 'false');
+  }
+  sidebarToggle.addEventListener('click', openSidebar);
+  document.getElementById('btn-sidebar-close').addEventListener('click', closeSidebar);
+  sidebarBackdrop.addEventListener('click', closeSidebar);
+
   // Tabs
   document.querySelectorAll('.tab-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -883,6 +1400,7 @@ function initEvents() {
       document.querySelectorAll('.tab-panel').forEach((panel) => {
         panel.classList.toggle('active', panel.id === `tab-${target}`);
       });
+      closeSidebar();
     });
   });
 
@@ -896,12 +1414,29 @@ function initEvents() {
     syncFormStatusHint();
   });
 
+  // Latest activity link
+  document.getElementById('btn-latest-all').addEventListener('click', () => {
+    document.querySelector('.tab-btn[data-tab="riwayat"]').click();
+  });
+
+  // Attendance modal
+  document.getElementById('btn-close-form-modal').addEventListener('click', closeAttendanceModal);
+  document.getElementById('form-modal-backdrop').addEventListener('click', closeAttendanceModal);
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (!document.getElementById('form-modal').classList.contains('hidden')) {
+      closeAttendanceModal();
+    }
+    closeSidebar();
+  });
+
   // Date & Time
   document.getElementById('input-date').value = getTodayIso();
   setTimeMode('auto');
 
-  document.getElementById('btn-time-auto').addEventListener('click', () => setTimeMode('auto'));
-  document.getElementById('btn-time-manual').addEventListener('click', () => setTimeMode('manual'));
+  document.getElementById('btn-time-toggle').addEventListener('click', () => {
+    setTimeMode(state.timeMode === 'auto' ? 'manual' : 'auto');
+  });
 
   document.querySelectorAll('.preset-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -963,7 +1498,7 @@ function initEvents() {
         : Boolean(existing?.check_out_photo);
 
     if (!state.selectedFile && !hasExistingPhoto) {
-      showAlert('form-alert', 'Silakan unggah foto bukti dari aplikasi Time Mark terlebih dahulu.', 'error');
+      showAlert('form-alert', 'Silakan unggah foto bukti dari aplikasi RaamzTimark terlebih dahulu.', 'error');
       return;
     }
 
@@ -1002,14 +1537,15 @@ function initEvents() {
       await apiFetch('/api/attendance', { method: 'POST', body: fd });
       showToast(
         state.selectedType === 'in'
-          ? 'Absen Masuk & foto Time Mark tersimpan!'
-          : 'Absen Pulang & foto Time Mark tersimpan!'
+          ? 'Absen Masuk & foto RaamzTimark tersimpan!'
+          : 'Absen Pulang & foto RaamzTimark tersimpan!'
       );
       clearSelectedFile();
       document.getElementById('input-note').value = '';
       await loadAllData();
       autoPickAttendanceType();
       syncFormStatusHint();
+      closeAttendanceModal();
     } catch (err) {
       showAlert('form-alert', err.message, 'error');
     } finally {
@@ -1108,13 +1644,99 @@ function initEvents() {
     }
   });
 
+  // Backup & restore events
+  const btnBackupCreate = document.getElementById('btn-backup-create');
+  const btnBackupUpload = document.getElementById('btn-backup-upload');
+  const inputRestoreZip = document.getElementById('input-restore-zip');
+
+  btnBackupCreate.addEventListener('click', async () => {
+    showAlert('backup-alert', '', '');
+    btnBackupCreate.disabled = true;
+    const originalText = btnBackupCreate.textContent;
+    btnBackupCreate.textContent = 'Membuat backup...';
+    try {
+      const data = await apiFetch('/api/backups', { method: 'POST' });
+      showToast(`Backup "${data.backup.name}" berhasil dibuat.`);
+      await loadBackups();
+    } catch (err) {
+      showAlert('backup-alert', err.message, 'error');
+    } finally {
+      btnBackupCreate.disabled = false;
+      btnBackupCreate.textContent = originalText;
+    }
+  });
+
+  document.getElementById('backup-list-body').addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-backup-action]');
+    if (!btn) return;
+    const name = btn.dataset.backupName;
+    if (btn.dataset.backupAction === 'download') {
+      window.location.href = `/api/backups/${encodeURIComponent(name)}/download`;
+      return;
+    }
+    if (btn.dataset.backupAction === 'restore') {
+      const ok = confirm(
+        `Pulihkan data dari backup "${name}"?\n\nData saat ini akan dicadangkan otomatis lebih dulu, lalu data dari backup ini dipakai.`
+      );
+      if (!ok) return;
+      showAlert('backup-alert', '', '');
+      btn.disabled = true;
+      try {
+        const data = await apiFetch(`/api/backups/${encodeURIComponent(name)}/restore`, {
+          method: 'POST',
+          headers: { 'X-Confirm-Restore': 'yes' },
+        });
+        showToast(`Data berhasil dipulihkan. Cadangan otomatis: ${data.safetyBackup?.name || '-'}.`);
+        await refreshAfterRestore();
+      } catch (err) {
+        showAlert('backup-alert', err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+  });
+
+  btnBackupUpload.addEventListener('click', () => {
+    inputRestoreZip.value = '';
+    inputRestoreZip.click();
+  });
+
+  inputRestoreZip.addEventListener('change', async () => {
+    const file = inputRestoreZip.files[0];
+    if (!file) return;
+    const ok = confirm(
+      `Pulihkan data dari file "${file.name}"?\n\nData saat ini akan dicadangkan otomatis lebih dulu, lalu data dari file backup ini dipakai.`
+    );
+    if (!ok) return;
+    showAlert('backup-alert', '', '');
+    btnBackupUpload.disabled = true;
+    const originalText = btnBackupUpload.textContent;
+    btnBackupUpload.textContent = 'Memulihkan...';
+    try {
+      const res = await fetch('/api/backups/restore-upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/zip', 'X-Confirm-Restore': 'yes' },
+        body: file,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Pemulihan gagal (${res.status})`);
+      showToast(`Data berhasil dipulihkan dari file. Cadangan otomatis: ${data.safetyBackup?.name || '-'}.`);
+      await refreshAfterRestore();
+    } catch (err) {
+      showAlert('backup-alert', err.message, 'error');
+    } finally {
+      btnBackupUpload.disabled = false;
+      btnBackupUpload.textContent = originalText;
+    }
+  });
+
   // Lightbox Modal
   const modal = document.getElementById('photo-modal');
   document.addEventListener('click', (e) => {
     const img = e.target.closest('.zoomable-img');
     if (!img) return;
     document.getElementById('modal-img').src = img.src;
-    document.getElementById('modal-title').textContent = img.dataset.title || 'Bukti Time Mark';
+    document.getElementById('modal-title').textContent = img.dataset.title || 'Bukti RaamzTimark';
     document.getElementById('modal-subtitle').textContent = img.dataset.sub || '';
     document.getElementById('modal-meta').textContent = img.dataset.meta || '';
     modal.classList.remove('hidden');
@@ -1184,10 +1806,13 @@ function initEvents() {
   setInterval(updateLiveClock, 1000);
   initEvents();
   try {
+    const me = await apiFetch('/api/auth/me');
+    state.user = me.user;
+    showAppScreen();
     await loadAllData();
     autoPickAttendanceType();
     syncFormStatusHint();
-  } catch (err) {
-    showToast(`Gagal memuat data: ${err.message}`, 'error');
+  } catch {
+    showLoginScreen();
   }
 })();

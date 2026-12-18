@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
+const { hashPassword } = require('./auth');
 const {
   formatIsoDate,
   inspectWeekday,
@@ -61,9 +62,27 @@ function createDatabase(dbPath) {
       updated_at TEXT NOT NULL,
       UNIQUE(intern_id, date)
     );
+
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      username TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      password_salt TEXT NOT NULL,
+      role TEXT NOT NULL CHECK (role IN ('admin', 'student')),
+      intern_id INTEGER REFERENCES interns(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS sessions (
+      token_hash TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
   `);
 
   seedDefaults(db);
+  seedUsers(db);
   return db;
 }
 
@@ -203,6 +222,84 @@ function seedDefaults(db) {
       );
     }
   }
+}
+
+function seedUsers(db) {
+  const adminUsername = (process.env.ADMIN_USERNAME || 'admin').trim();
+  const adminPassword = process.env.ADMIN_PASSWORD || 'admin123';
+  const studentPassword = process.env.STUDENT_PASSWORD || 'mahasiswa123';
+  const nowIso = new Date().toISOString();
+  const insertUser = db.prepare(`
+    INSERT INTO users (username, password_hash, password_salt, role, intern_id, created_at)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `);
+
+  const existingAdmin = db.prepare("SELECT id FROM users WHERE role = 'admin' LIMIT 1").get();
+  if (!existingAdmin) {
+    const { hash, salt } = hashPassword(adminPassword);
+    insertUser.run(adminUsername, hash, salt, 'admin', null, nowIso);
+  }
+
+  const interns = db.prepare('SELECT id, slot_number FROM interns ORDER BY slot_number ASC').all();
+  interns.forEach((intern) => {
+    const username = `mahasiswa${intern.slot_number}`;
+    const existing = db.prepare('SELECT id FROM users WHERE username = ?').get(username);
+    if (existing) {
+      if (!db.prepare('SELECT intern_id FROM users WHERE id = ?').get(existing.id).intern_id) {
+        db.prepare('UPDATE users SET intern_id = ? WHERE id = ?').run(intern.id, existing.id);
+      }
+      return;
+    }
+    const { hash, salt } = hashPassword(studentPassword);
+    insertUser.run(username, hash, salt, 'student', intern.id, nowIso);
+  });
+}
+
+function findUserByUsername(db, username) {
+  return db
+    .prepare(`
+      SELECT u.*, i.name AS intern_name, i.slot_number AS intern_slot
+      FROM users u
+      LEFT JOIN interns i ON i.id = u.intern_id
+      WHERE u.username = ?
+    `)
+    .get(String(username || '').trim());
+}
+
+function findUserById(db, id) {
+  return db
+    .prepare(`
+      SELECT u.id, u.username, u.role, u.intern_id, i.name AS intern_name, i.slot_number AS intern_slot
+      FROM users u
+      LEFT JOIN interns i ON i.id = u.intern_id
+      WHERE u.id = ?
+    `)
+    .get(id);
+}
+
+function createSession(db, userId, tokenHash, expiresAt) {
+  const nowIso = new Date().toISOString();
+  db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(nowIso);
+  db.prepare(
+    'INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)'
+  ).run(tokenHash, userId, expiresAt, nowIso);
+}
+
+function getSessionUser(db, tokenHash) {
+  const nowIso = new Date().toISOString();
+  return db
+    .prepare(`
+      SELECT u.id, u.username, u.role, u.intern_id, i.name AS intern_name, i.slot_number AS intern_slot
+      FROM sessions s
+      JOIN users u ON u.id = s.user_id
+      LEFT JOIN interns i ON i.id = u.intern_id
+      WHERE s.token_hash = ? AND s.expires_at > ?
+    `)
+    .get(tokenHash, nowIso);
+}
+
+function deleteSession(db, tokenHash) {
+  db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash);
 }
 
 function getSettings(db) {
@@ -558,6 +655,53 @@ function getDashboardSummary(db, todayStr) {
   };
 }
 
+// Personal summary for one intern only. Always called with the intern id from the session.
+function getStudentPersonalSummary(db, internId, todayStr) {
+  const intern = db
+    .prepare('SELECT id, slot_number, name, nim, program, role FROM interns WHERE id = ?')
+    .get(internId);
+  if (!intern) return null;
+
+  const settings = db
+    .prepare('SELECT start_date, end_date FROM settings WHERE id = 1')
+    .get();
+  const records = db
+    .prepare('SELECT status, check_in_time, check_out_time FROM attendance WHERE intern_id = ?')
+    .all(internId);
+
+  let totalMinutes = 0;
+  for (const r of records) {
+    if (r.check_in_time && r.check_out_time) {
+      const diff = timeToMinutes(r.check_out_time) - timeToMinutes(r.check_in_time);
+      if (diff > 0) totalMinutes += diff;
+    }
+  }
+
+  const totalWorkdays = countWorkdaysBetween(settings.start_date, settings.end_date);
+  let elapsedWorkdays = 0;
+  if (todayStr >= settings.start_date) {
+    const elapsedEnd = todayStr < settings.end_date ? todayStr : settings.end_date;
+    elapsedWorkdays = countWorkdaysBetween(settings.start_date, elapsedEnd);
+  }
+  const remainingDays = Math.max(0, totalWorkdays - elapsedWorkdays);
+
+  return {
+    intern,
+    period: {
+      start_date: settings.start_date,
+      end_date: settings.end_date,
+      total_workdays: totalWorkdays,
+    },
+    stats: {
+      present_days: records.length,
+      late_days: records.filter((r) => r.status === 'Terlambat').length,
+      total_minutes: totalMinutes,
+      total_hours: Number((totalMinutes / 60).toFixed(1)),
+      remaining_days: remainingDays,
+    },
+  };
+}
+
 module.exports = {
   createDatabase,
   getSettings,
@@ -570,4 +714,10 @@ module.exports = {
   listAttendance,
   deleteAttendance,
   getDashboardSummary,
+  getStudentPersonalSummary,
+  findUserByUsername,
+  findUserById,
+  createSession,
+  getSessionUser,
+  deleteSession,
 };

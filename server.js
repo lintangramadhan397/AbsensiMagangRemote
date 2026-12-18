@@ -12,7 +12,22 @@ const {
   listAttendance,
   deleteAttendance,
   getDashboardSummary,
+  getStudentPersonalSummary,
+  findUserByUsername,
+  findUserById,
+  createSession,
+  getSessionUser,
+  deleteSession,
 } = require('./db');
+const {
+  SESSION_COOKIE,
+  SESSION_TTL_MS,
+  verifyPassword,
+  generateSessionToken,
+  hashSessionToken,
+  parseCookies,
+  serializeSessionCookie,
+} = require('./auth');
 const {
   readBodyBuffer,
   parseMultipart,
@@ -20,6 +35,14 @@ const {
 } = require('./multipart');
 const { formatIsoDate, timeToMinutes } = require('./utils');
 const { buildXlsxWorkbook, colIndexToLetter } = require('./xlsx');
+const {
+  createBackup,
+  listBackups,
+  restoreBackup,
+  buildBackupZip,
+  extractBackupZipToTemp,
+  getBackupDir,
+} = require('./backup');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -34,11 +57,12 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon',
 };
 
-function sendJson(res, statusCode, data) {
+function sendJson(res, statusCode, data, extraHeaders = {}) {
   const payload = JSON.stringify(data);
   res.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
+    ...extraHeaders,
   });
   res.end(payload);
 }
@@ -172,6 +196,7 @@ function createAppHandler(options = {}) {
   const db = createDatabase(options.dbPath);
   const publicDir = options.publicDir || path.join(__dirname, 'public');
   const uploadsDir = options.uploadsDir || path.join(__dirname, 'uploads');
+  const backupsDir = options.backupsDir || path.join(__dirname, 'backups');
   fs.mkdirSync(uploadsDir, { recursive: true });
 
   const handler = async (req, res) => {
@@ -180,17 +205,86 @@ function createAppHandler(options = {}) {
       const pathname = reqUrl.pathname;
       const method = req.method.toUpperCase();
 
+      const cookies = parseCookies(req.headers.cookie);
+      const sessionToken = cookies[SESSION_COOKIE] || '';
+      let user = sessionToken ? getSessionUser(db, hashSessionToken(sessionToken)) : null;
+
+      // Authentication routes
+      if (pathname === '/api/auth/login' && method === 'POST') {
+        try {
+          const body = await readJsonBody(req);
+          const username = String(body.username || '').trim();
+          const password = String(body.password || '');
+          if (!username || !password) {
+            return sendJson(res, 400, { error: 'Username dan password wajib diisi.' });
+          }
+          const found = findUserByUsername(db, username);
+          if (!found || !verifyPassword(password, found.password_salt, found.password_hash)) {
+            return sendJson(res, 401, { error: 'Username atau password salah.' });
+          }
+          const token = generateSessionToken();
+          const expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
+          createSession(db, found.id, hashSessionToken(token), expiresAt);
+          const safeUser = findUserById(db, found.id);
+          return sendJson(
+            res,
+            200,
+            { user: safeUser },
+            { 'Set-Cookie': serializeSessionCookie(token, Math.floor(SESSION_TTL_MS / 1000)) }
+          );
+        } catch (err) {
+          return sendJson(res, 400, { error: err.message });
+        }
+      }
+
+      if (pathname === '/api/auth/logout' && method === 'POST') {
+        if (sessionToken) deleteSession(db, hashSessionToken(sessionToken));
+        return sendJson(
+          res,
+          200,
+          { ok: true },
+          { 'Set-Cookie': serializeSessionCookie('', 0) }
+        );
+      }
+
+      if (pathname === '/api/auth/me' && method === 'GET') {
+        if (!user) return sendJson(res, 401, { error: 'Silakan masuk terlebih dahulu.' });
+        return sendJson(res, 200, { user });
+      }
+
+      if (pathname.startsWith('/api/') && !user) {
+        return sendJson(res, 401, { error: 'Silakan masuk terlebih dahulu.' });
+      }
+      const isAdmin = Boolean(user && user.role === 'admin');
+
       // API Routes
+      if (pathname === '/api/my-summary' && method === 'GET') {
+        if (isAdmin || !user.intern_id) {
+          return sendJson(res, 403, { error: 'Ringkasan pribadi hanya tersedia untuk akun mahasiswa.' });
+        }
+        // Intern id and date always come from the server session and server clock.
+        const summary = getStudentPersonalSummary(db, user.intern_id, formatIsoDate(new Date()));
+        if (!summary) {
+          return sendJson(res, 404, { error: 'Data mahasiswa untuk akun ini tidak ditemukan.' });
+        }
+        return sendJson(res, 200, { summary });
+      }
+
       if (pathname === '/api/dashboard' && method === 'GET') {
         const todayStr = reqUrl.searchParams.get('today') || formatIsoDate(new Date());
-        return sendJson(res, 200, getDashboardSummary(db, todayStr));
+        const summary = getDashboardSummary(db, todayStr);
+        if (!isAdmin) {
+          summary.interns = summary.interns.filter((i) => i.id === user.intern_id);
+        }
+        return sendJson(res, 200, summary);
       }
 
       if (pathname === '/api/attendance' && method === 'GET') {
         const internId = reqUrl.searchParams.get('internId');
         const month = reqUrl.searchParams.get('month');
         const status = reqUrl.searchParams.get('status');
-        const rows = listAttendance(db, { internId, month, status });
+        const effectiveInternId = isAdmin ? internId : (user.intern_id || -1);
+        const rows = listAttendance(db, { internId: effectiveInternId, month, status });
         return sendJson(res, 200, { records: rows });
       }
 
@@ -198,14 +292,23 @@ function createAppHandler(options = {}) {
         const contentType = req.headers['content-type'] || '';
         if (!contentType.includes('multipart/form-data')) {
           return sendJson(res, 400, {
-            error: 'Request harus menggunakan multipart/form-data agar dapat mengunggah foto Time Mark.',
+            error: 'Request harus menggunakan multipart/form-data agar dapat mengunggah foto RaamzTimark.',
           });
         }
 
         const bodyBuf = await readBodyBuffer(req);
         const { fields, files } = parseMultipart(bodyBuf, contentType);
 
-        const internId = Number(fields.intern_id);
+        let internId = Number(fields.intern_id);
+        if (!isAdmin) {
+          if (!user.intern_id) {
+            return sendJson(res, 403, { error: 'Akun mahasiswa belum terhubung ke data mahasiswa.' });
+          }
+          if (fields.intern_id && Number(fields.intern_id) !== user.intern_id) {
+            return sendJson(res, 403, { error: 'Anda hanya dapat mengisi absensi milik sendiri.' });
+          }
+          internId = user.intern_id;
+        }
         const type = (fields.type || '').trim();
         const date = (fields.date || formatIsoDate(new Date())).trim();
         const time = (fields.time || '').trim();
@@ -223,7 +326,7 @@ function createAppHandler(options = {}) {
 
         if (!files.photo && !hasExistingPhoto) {
           return sendJson(res, 400, {
-            error: `Foto bukti Time Mark untuk absen ${type === 'out' ? 'pulang' : 'masuk'} wajib diunggah.`,
+            error: `Foto bukti RaamzTimark untuk absen ${type === 'out' ? 'pulang' : 'masuk'} wajib diunggah.`,
           });
         }
 
@@ -250,6 +353,9 @@ function createAppHandler(options = {}) {
 
       const attItemMatch = /^\/api\/attendance\/(\d+)$/.exec(pathname);
       if (attItemMatch && (method === 'PUT' || method === 'PATCH')) {
+        if (!isAdmin) {
+          return sendJson(res, 403, { error: 'Hanya admin/pembimbing yang dapat mengedit jam absensi.' });
+        }
         try {
           const body = await readJsonBody(req);
           const updated = updateAttendanceTimes(db, Number(attItemMatch[1]), body);
@@ -263,6 +369,9 @@ function createAppHandler(options = {}) {
       }
 
       if (attItemMatch && method === 'DELETE') {
+        if (!isAdmin) {
+          return sendJson(res, 403, { error: 'Hanya admin/pembimbing yang dapat menghapus data absensi.' });
+        }
         const deleted = deleteAttendance(db, Number(attItemMatch[1]));
         if (!deleted) {
           return sendJson(res, 404, { error: 'Data absensi tidak ditemukan.' });
@@ -274,6 +383,9 @@ function createAppHandler(options = {}) {
 
       const internMatch = /^\/api\/interns\/(\d+)$/.exec(pathname);
       if (internMatch && method === 'PUT') {
+        if (!isAdmin) {
+          return sendJson(res, 403, { error: 'Hanya admin/pembimbing yang dapat mengubah profil mahasiswa.' });
+        }
         try {
           const body = await readJsonBody(req);
           const updated = updateIntern(db, Number(internMatch[1]), body);
@@ -287,6 +399,9 @@ function createAppHandler(options = {}) {
       }
 
       if (pathname === '/api/settings' && method === 'PUT') {
+        if (!isAdmin) {
+          return sendJson(res, 403, { error: 'Hanya admin/pembimbing yang dapat mengubah pengaturan.' });
+        }
         try {
           const body = await readJsonBody(req);
           const updated = updateSettings(db, body);
@@ -296,8 +411,99 @@ function createAppHandler(options = {}) {
         }
       }
 
+      // Backup & restore routes (admin only)
+      if (pathname === '/api/backups' && method === 'GET') {
+        if (!isAdmin) {
+          return sendJson(res, 403, { error: 'Hanya admin/pembimbing yang dapat melihat daftar backup.' });
+        }
+        return sendJson(res, 200, { backups: listBackups(backupsDir) });
+      }
+
+      if (pathname === '/api/backups' && method === 'POST') {
+        if (!isAdmin) {
+          return sendJson(res, 403, { error: 'Hanya admin/pembimbing yang dapat membuat backup.' });
+        }
+        try {
+          const backup = createBackup({ db, uploadsDir, backupsDir });
+          return sendJson(res, 201, { backup });
+        } catch (err) {
+          return sendJson(res, 500, { error: err.message || 'Gagal membuat backup.' });
+        }
+      }
+
+      const backupActionMatch = /^\/api\/backups\/([A-Za-z0-9][A-Za-z0-9._-]*)\/(download|restore)$/.exec(pathname);
+      if (backupActionMatch && method === 'GET' && backupActionMatch[2] === 'download') {
+        if (!isAdmin) {
+          return sendJson(res, 403, { error: 'Hanya admin/pembimbing yang dapat mengunduh backup.' });
+        }
+        try {
+          const zipBuffer = buildBackupZip(backupsDir, backupActionMatch[1]);
+          res.writeHead(200, {
+            'Content-Type': 'application/zip',
+            'Content-Length': String(zipBuffer.length),
+            'Content-Disposition': `attachment; filename="backup-absensi-${backupActionMatch[1]}.zip"`,
+            'Cache-Control': 'no-store',
+          });
+          res.end(zipBuffer);
+          return;
+        } catch (err) {
+          return sendJson(res, 404, { error: err.message || 'Backup tidak ditemukan.' });
+        }
+      }
+
+      if (backupActionMatch && method === 'POST' && backupActionMatch[2] === 'restore') {
+        if (!isAdmin) {
+          return sendJson(res, 403, { error: 'Hanya admin/pembimbing yang dapat memulihkan backup.' });
+        }
+        if (String(req.headers['x-confirm-restore'] || '') !== 'yes') {
+          return sendJson(res, 400, { error: 'Konfirmasi pemulihan diperlukan.' });
+        }
+        const backupDir = getBackupDir(backupsDir, backupActionMatch[1]);
+        if (!backupDir || !fs.existsSync(path.join(backupDir, 'absensi.db'))) {
+          return sendJson(res, 404, { error: 'Backup tidak ditemukan.' });
+        }
+        try {
+          const result = restoreBackup({ db, backupDir, uploadsDir, backupsDir });
+          return sendJson(res, 200, {
+            ok: true,
+            message: 'Data berhasil dipulihkan.',
+            safetyBackup: result.safetyBackup,
+          });
+        } catch (err) {
+          return sendJson(res, 400, { error: err.message || 'Gagal memulihkan backup.' });
+        }
+      }
+
+      if (pathname === '/api/backups/restore-upload' && method === 'POST') {
+        if (!isAdmin) {
+          return sendJson(res, 403, { error: 'Hanya admin/pembimbing yang dapat memulihkan backup.' });
+        }
+        if (String(req.headers['x-confirm-restore'] || '') !== 'yes') {
+          return sendJson(res, 400, { error: 'Konfirmasi pemulihan diperlukan.' });
+        }
+        let tempDir = null;
+        try {
+          const zipBuffer = await readBodyBuffer(req, 200 * 1024 * 1024);
+          if (!zipBuffer || zipBuffer.length === 0) {
+            return sendJson(res, 400, { error: 'File backup kosong.' });
+          }
+          tempDir = extractBackupZipToTemp(zipBuffer);
+          const result = restoreBackup({ db, backupDir: tempDir, uploadsDir, backupsDir });
+          return sendJson(res, 200, {
+            ok: true,
+            message: 'Data berhasil dipulihkan dari file backup.',
+            safetyBackup: result.safetyBackup,
+          });
+        } catch (err) {
+          return sendJson(res, 400, { error: err.message || 'Gagal memulihkan backup.' });
+        } finally {
+          if (tempDir) fs.rmSync(tempDir, { recursive: true, force: true });
+        }
+      }
+
       if (pathname === '/api/export/csv' && method === 'GET') {
-        const internId = reqUrl.searchParams.get('internId');
+        const rawInternId = reqUrl.searchParams.get('internId');
+        const internId = isAdmin ? rawInternId : (user.intern_id || -1);
         const month = reqUrl.searchParams.get('month');
         const status = reqUrl.searchParams.get('status');
         const rows = listAttendance(db, { internId, month, status });
@@ -312,11 +518,11 @@ function createAppHandler(options = {}) {
           'Jam Masuk',
           'Lokasi Masuk',
           'Catatan Masuk',
-          'Foto Time Mark Masuk',
+          'Foto RaamzTimark Masuk',
           'Jam Pulang',
           'Lokasi Pulang',
           'Logbook / Catatan Pulang',
-          'Foto Time Mark Pulang',
+          'Foto RaamzTimark Pulang',
           'Durasi Kerja',
           'Durasi (Jam)',
           'Status Ketepatan',
@@ -365,12 +571,16 @@ function createAppHandler(options = {}) {
       }
 
       if ((pathname === '/api/export/excel' || pathname === '/api/export/xlsx') && method === 'GET') {
-        const internId = reqUrl.searchParams.get('internId');
+        const rawInternId = reqUrl.searchParams.get('internId');
+        const internId = isAdmin ? rawInternId : (user.intern_id || -1);
         const month = reqUrl.searchParams.get('month');
         const status = reqUrl.searchParams.get('status');
         const todayStr = reqUrl.searchParams.get('today') || formatIsoDate(new Date());
 
         const summary = getDashboardSummary(db, todayStr);
+        if (!isAdmin) {
+          summary.interns = summary.interns.filter((i) => i.id === user.intern_id);
+        }
         const rows = listAttendance(db, { internId, month, status });
         const filterLabel = buildExportFilterLabel(summary, { internId, month, status });
 
@@ -384,11 +594,11 @@ function createAppHandler(options = {}) {
           'Jam Masuk',
           'Lokasi Masuk',
           'Catatan Masuk',
-          'Foto Time Mark Masuk',
+          'Foto RaamzTimark Masuk',
           'Jam Pulang',
           'Lokasi Pulang',
           'Logbook / Catatan Pulang',
-          'Foto Time Mark Pulang',
+          'Foto RaamzTimark Pulang',
           'Durasi Kerja',
           'Status Ketepatan',
           'Kelengkapan Absen',
@@ -498,6 +708,25 @@ function createAppHandler(options = {}) {
 
       // Uploaded images
       if (pathname.startsWith('/uploads/') && method === 'GET') {
+        if (!user) {
+          res.writeHead(401, { 'Content-Type': 'text/plain; charset=utf-8' });
+          res.end('Silakan masuk terlebih dahulu.');
+          return;
+        }
+        if (!isAdmin) {
+          const owned = user.intern_id
+            ? db
+                .prepare(
+                  'SELECT 1 AS ok FROM attendance WHERE intern_id = ? AND (check_in_photo = ? OR check_out_photo = ?) LIMIT 1'
+                )
+                .get(user.intern_id, pathname, pathname)
+            : null;
+          if (!owned) {
+            res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+            res.end('Anda tidak berhak melihat foto ini.');
+            return;
+          }
+        }
         const filePath = safeResolveUnder(uploadsDir, pathname.slice('/uploads/'.length));
         if (serveStaticFile(res, filePath)) return;
         res.writeHead(404);
@@ -546,7 +775,7 @@ if (require.main === module) {
   const port = Number(process.env.PORT) || 3000;
   const server = createAppServer();
   server.listen(port, '127.0.0.1', () => {
-    console.log(`Server Absensi Magang Time Mark berjalan di http://127.0.0.1:${port}`);
+    console.log(`Server Absensi Magang RaamzTimark berjalan di http://127.0.0.1:${port}`);
   });
 }
 
