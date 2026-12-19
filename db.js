@@ -606,6 +606,17 @@ function deleteAttendance(db, id) {
   return existing;
 }
 
+function sumWorkedMinutes(records) {
+  let totalMinutes = 0;
+  for (const r of records) {
+    if (r.check_in_time && r.check_out_time) {
+      const diff = timeToMinutes(r.check_out_time) - timeToMinutes(r.check_in_time);
+      if (diff > 0) totalMinutes += diff;
+    }
+  }
+  return totalMinutes;
+}
+
 function getDashboardSummary(db, todayStr) {
   const settings = getSettings(db);
   const interns = getInterns(db);
@@ -669,13 +680,7 @@ function getStudentPersonalSummary(db, internId, todayStr) {
     .prepare('SELECT status, check_in_time, check_out_time FROM attendance WHERE intern_id = ?')
     .all(internId);
 
-  let totalMinutes = 0;
-  for (const r of records) {
-    if (r.check_in_time && r.check_out_time) {
-      const diff = timeToMinutes(r.check_out_time) - timeToMinutes(r.check_in_time);
-      if (diff > 0) totalMinutes += diff;
-    }
-  }
+  const totalMinutes = sumWorkedMinutes(records);
 
   const totalWorkdays = countWorkdaysBetween(settings.start_date, settings.end_date);
   let elapsedWorkdays = 0;
@@ -702,6 +707,58 @@ function getStudentPersonalSummary(db, internId, todayStr) {
   };
 }
 
+// Monthly recap with attendance percentage. Student requests pass their own internId from the session.
+function getMonthlyRecap(db, { month, internId = null, todayStr }) {
+  const match = /^(\d{4})-(\d{2})$/.exec(String(month || ''));
+  const year = match ? Number(match[1]) : 0;
+  const monthNumber = match ? Number(match[2]) : 0;
+  if (!match || year < 1000 || monthNumber < 1 || monthNumber > 12) {
+    const err = new Error('Format bulan tidak valid (gunakan YYYY-MM).');
+    err.statusCode = 400;
+    throw err;
+  }
+  const monthStart = `${month}-01`;
+  const lastDay = new Date(year, monthNumber, 0).getDate();
+  const monthEnd = `${month}-${String(lastDay).padStart(2, '0')}`;
+
+  const settings = db.prepare('SELECT start_date, end_date FROM settings WHERE id = 1').get();
+  const interns = getInterns(db).filter((i) => !internId || i.id === Number(internId));
+
+  const periodStart = monthStart > settings.start_date ? monthStart : settings.start_date;
+  const periodEnd = monthEnd < settings.end_date ? monthEnd : settings.end_date;
+  const effectiveEnd = periodEnd < todayStr ? periodEnd : todayStr;
+  const workdays = periodStart <= effectiveEnd ? countWorkdaysBetween(periodStart, effectiveEnd) : 0;
+
+  const recordsStmt = db.prepare(
+    'SELECT status, check_in_time, check_out_time FROM attendance WHERE intern_id = ? AND date >= ? AND date <= ?'
+  );
+
+  const recapInterns = interns.map((intern) => {
+    const records = recordsStmt.all(intern.id, periodStart, effectiveEnd);
+    const totalMinutes = sumWorkedMinutes(records);
+    const presentDays = records.length;
+    return {
+      ...intern,
+      stats: {
+        present_days: presentDays,
+        on_time: records.filter((r) => r.status === 'Hadir').length,
+        late_days: records.filter((r) => r.status === 'Terlambat').length,
+        total_minutes: totalMinutes,
+        total_hours: Number((totalMinutes / 60).toFixed(1)),
+        attendance_rate:
+          workdays > 0 ? Math.min(100, Math.round((presentDays / workdays) * 100)) : 0,
+      },
+    };
+  });
+
+  return {
+    month,
+    today: todayStr,
+    workdays,
+    interns: recapInterns,
+  };
+}
+
 module.exports = {
   createDatabase,
   getSettings,
@@ -715,6 +772,7 @@ module.exports = {
   deleteAttendance,
   getDashboardSummary,
   getStudentPersonalSummary,
+  getMonthlyRecap,
   findUserByUsername,
   findUserById,
   createSession,

@@ -6,7 +6,7 @@ const path = require('node:path');
 const { PassThrough } = require('node:stream');
 
 const { createAppHandler } = require('./server');
-const { inspectWeekday, countWorkdaysBetween, formatIsoDate, shiftWorkdays } = require('./utils');
+const { inspectWeekday, countWorkdaysBetween, formatIsoDate, shiftWorkdays, addMonthsIso } = require('./utils');
 
 // Minimal valid 1x1 PNG buffer
 const VALID_PNG = Buffer.from(
@@ -426,6 +426,78 @@ test('Personal summary endpoint is limited to the logged-in student', async () =
     // Admin is not a student account
     await loginAs(handler, 'admin', 'admin123');
     assert.equal((await dispatch(handler, 'GET', '/api/my-summary')).status, 403);
+  } finally {
+    handler.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Monthly recap shows attendance percentage per student and restricts student access', async () => {
+  const { tmpDir, handler } = makeTestEnv();
+  try {
+    defaultHeaders = {};
+    assert.equal((await dispatch(handler, 'GET', '/api/monthly-recap')).status, 401);
+
+    const todayIso = formatIsoDate(new Date());
+    const thisMonth = todayIso.slice(0, 7);
+    // Use the current month when it already has a workday; otherwise use last month.
+    const currentMonth =
+      countWorkdaysBetween(`${thisMonth}-01`, todayIso) > 0
+        ? thisMonth
+        : addMonthsIso(`${thisMonth}-01`, -1).slice(0, 7);
+
+    await loginAs(handler, 'admin', 'admin123');
+    const adminRes = await dispatch(handler, 'GET', `/api/monthly-recap?month=${currentMonth}`);
+    assert.equal(adminRes.status, 200);
+    const adminRecap = adminRes.json().recap;
+    assert.equal(adminRecap.interns.length, 2);
+    assert.ok(adminRecap.workdays > 0);
+    for (const intern of adminRecap.interns) {
+      assert.ok(intern.stats.attendance_rate >= 0 && intern.stats.attendance_rate <= 100);
+      assert.ok(intern.stats.late_days >= 0);
+      assert.ok(intern.stats.total_hours >= 0);
+    }
+
+    // Invalid month is rejected
+    assert.equal((await dispatch(handler, 'GET', '/api/monthly-recap?month=2026-13')).status, 400);
+
+    // Admin can narrow the recap to one student and download CSV
+    const one = (await dispatch(handler, 'GET', `/api/monthly-recap?month=${currentMonth}&internId=2`)).json().recap;
+    assert.equal(one.interns.length, 1);
+    assert.equal(one.interns[0].id, 2);
+    const csvRes = await dispatch(handler, 'GET', `/api/monthly-recap/export?month=${currentMonth}`);
+    assert.equal(csvRes.status, 200);
+    assert.match(csvRes.headers['Content-Disposition'], /rekap-bulanan-/);
+    assert.ok(csvRes.text().includes('Persentase Kehadiran (%)'));
+    assert.ok(csvRes.text().includes('Lintang Ramadhan S'));
+    assert.ok(csvRes.text().includes('Farrell Rafizaka A'));
+
+    // Admin internId must be a positive integer and must exist
+    assert.equal((await dispatch(handler, 'GET', `/api/monthly-recap?month=${currentMonth}&internId=abc`)).status, 400);
+    assert.equal((await dispatch(handler, 'GET', `/api/monthly-recap/export?month=${currentMonth}&internId=0`)).status, 400);
+    assert.equal((await dispatch(handler, 'GET', `/api/monthly-recap?month=${currentMonth}&internId=999`)).status, 404);
+
+    // Student sees only their own row, even with internId=2 or export
+    await loginAs(handler, 'mahasiswa1', 'mahasiswa123');
+    const studentRecap = (await dispatch(handler, 'GET', `/api/monthly-recap?month=${currentMonth}&internId=2`)).json().recap;
+    assert.equal(studentRecap.interns.length, 1);
+    assert.equal(studentRecap.interns[0].id, 1);
+    const studentCsv = await dispatch(handler, 'GET', `/api/monthly-recap/export?month=${currentMonth}&internId=2`);
+    assert.equal(studentCsv.status, 200);
+    assert.ok(studentCsv.text().includes('Lintang Ramadhan S'));
+    assert.ok(!studentCsv.text().includes('Farrell Rafizaka A'));
+
+    // Formula-like intern data is prefixed so spreadsheets treat it as text
+    await loginAs(handler, 'admin', 'admin123');
+    const rename = await dispatch(handler, 'PUT', '/api/interns/1', { name: '=1+1', role: '@SUM(A1)' });
+    assert.equal(rename.status, 200);
+    const safeCsv = await dispatch(handler, 'GET', `/api/monthly-recap/export?month=${currentMonth}&internId=1`);
+    assert.equal(safeCsv.status, 200);
+    assert.match(safeCsv.headers['Cache-Control'], /no-store/);
+    assert.ok(safeCsv.text().includes("'=1+1"));
+    assert.ok(safeCsv.text().includes("'@SUM(A1)"));
+    assert.ok(!safeCsv.text().includes(',=1+1,'));
+    assert.ok(!safeCsv.text().includes(',@SUM(A1),'));
   } finally {
     handler.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });

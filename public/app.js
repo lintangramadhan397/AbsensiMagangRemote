@@ -16,6 +16,8 @@ const state = {
   calendarMonth: null, // YYYY-MM
   backups: [],
   personalSummary: null,
+  monthlyRecapMonth: null, // YYYY-MM
+  monthlyRecap: null,
 };
 
 function escapeHtml(value) {
@@ -232,6 +234,13 @@ async function loadAllData() {
   renderHistory();
   renderCalendarAndRecap();
   renderSettings();
+  const monthlyMonthInput = document.getElementById('monthly-recap-month');
+  if (monthlyMonthInput) monthlyMonthInput.value = currentMonthlyRecapMonth();
+  try {
+    await loadMonthlyRecap();
+  } catch (err) {
+    renderMonthlyRecapError(err.message);
+  }
   if (isAdmin()) {
     clearStudentSummary();
   } else {
@@ -1075,6 +1084,88 @@ function renderCalendarAndRecap() {
   }).join('');
 }
 
+function currentMonthlyRecapMonth() {
+  if (!state.monthlyRecapMonth) {
+    state.monthlyRecapMonth = getTodayIso().slice(0, 7);
+  }
+  return state.monthlyRecapMonth;
+}
+
+function renderMonthlyRecapError(message) {
+  state.monthlyRecap = null;
+  const container = document.getElementById('monthly-recap-body');
+  if (container) {
+    container.innerHTML = `<p class="muted">${escapeHtml(message || 'Gagal memuat rekap bulanan.')}</p>`;
+  }
+  const subtitle = document.getElementById('monthly-recap-subtitle');
+  if (subtitle) {
+    subtitle.textContent = 'Persentase dihitung dari hari kerja pada bulan terpilih sampai tanggal hari ini.';
+  }
+}
+
+async function loadMonthlyRecap() {
+  const month = currentMonthlyRecapMonth();
+  const data = await apiFetch(`/api/monthly-recap?month=${encodeURIComponent(month)}`);
+  state.monthlyRecap = data.recap;
+  renderMonthlyRecap();
+}
+
+function renderMonthlyRecap() {
+  const container = document.getElementById('monthly-recap-body');
+  const recap = state.monthlyRecap;
+  if (!container || !recap) return;
+  const [year, monthNumber] = recap.month.split('-').map(Number);
+  const subtitle = document.getElementById('monthly-recap-subtitle');
+  if (subtitle) {
+    subtitle.textContent = `${MONTH_NAMES_ID[monthNumber - 1]} ${year} • ${recap.workdays} hari kerja dihitung sampai ${formatDateId(recap.today)}.`;
+  }
+
+  if (!recap.interns.length) {
+    container.innerHTML = `<p class="muted">Belum ada data mahasiswa untuk rekap bulan ini.</p>`;
+    return;
+  }
+
+  const rows = recap.interns.map((intern) => {
+    const s = intern.stats;
+    const rate = s.attendance_rate;
+    const rateClass = rate === 0 ? 'zero' : rate < 75 ? 'low' : '';
+    const workdaysNote = recap.workdays > 0 ? '' : '<br><small class="muted">Belum ada hari kerja</small>';
+    return `
+      <tr>
+        <td><strong>${escapeHtml(intern.name)}</strong><br><small class="muted">${escapeHtml(intern.nim)} • ${escapeHtml(intern.role)}</small></td>
+        <td>${recap.workdays}${workdaysNote}</td>
+        <td>${s.present_days}</td>
+        <td>${s.on_time}</td>
+        <td>${s.late_days}</td>
+        <td>
+          <div class="monthly-rate">
+            <strong>${rate}%</strong>
+            <div class="monthly-rate-bar"><div class="monthly-rate-fill ${rateClass}" style="width:${rate}%"></div></div>
+          </div>
+        </td>
+        <td>${escapeHtml(formatDurationText(s.total_minutes))}</td>
+      </tr>
+    `;
+  }).join('');
+
+  container.innerHTML = `
+    <table class="monthly-recap-table">
+      <thead>
+        <tr>
+          <th>Mahasiswa</th>
+          <th>Hari Kerja</th>
+          <th>Hadir</th>
+          <th>Tepat Waktu</th>
+          <th>Terlambat</th>
+          <th>Persentase Kehadiran</th>
+          <th>Total Jam Kerja</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+  `;
+}
+
 function buildExportQuery(params) {
   const qs = new URLSearchParams();
   if (params.internId) qs.set('internId', params.internId);
@@ -1315,6 +1406,8 @@ function renderBackups() {
 async function refreshAfterRestore() {
   state.selectedInternId = null;
   state.calendarMonth = null;
+  state.monthlyRecapMonth = null;
+  state.monthlyRecap = null;
   const filterIntern = document.getElementById('filter-intern');
   if (filterIntern) filterIntern.value = '';
   try {
@@ -1343,6 +1436,8 @@ function initEvents() {
       });
       state.user = data.user;
       state.calendarMonth = null;
+      state.monthlyRecapMonth = null;
+      state.monthlyRecap = null;
       document.getElementById('login-password').value = '';
       showAppScreen();
       await loadAllData();
@@ -1367,6 +1462,8 @@ function initEvents() {
     state.records = [];
     state.selectedInternId = null;
     state.calendarMonth = null;
+    state.monthlyRecapMonth = null;
+    state.monthlyRecap = null;
     closeSidebar();
     showLoginScreen();
   });
@@ -1604,6 +1701,21 @@ function initEvents() {
   };
   document.getElementById('btn-cal-prev').addEventListener('click', () => shiftCalMonth(-1));
   document.getElementById('btn-cal-next').addEventListener('click', () => shiftCalMonth(1));
+
+  // Monthly recap controls
+  document.getElementById('monthly-recap-month').addEventListener('change', async (e) => {
+    if (!e.target.value) return;
+    state.monthlyRecapMonth = e.target.value;
+    try {
+      await loadMonthlyRecap();
+    } catch (err) {
+      renderMonthlyRecapError(err.message);
+    }
+  });
+  document.getElementById('btn-monthly-recap-export').addEventListener('click', () => {
+    const month = currentMonthlyRecapMonth();
+    window.location.href = `/api/monthly-recap/export?month=${encodeURIComponent(month)}`;
+  });
 
   document.getElementById('btn-export-csv').addEventListener('click', () => {
     const qs = buildExportQuery({ month: state.calendarMonth || '' });

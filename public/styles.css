@@ -1513,6 +1513,101 @@ label.checkbox-inline {
   font-size: 1.05rem;
 }
 
+.monthly-recap-section {
+  margin-top: 26px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+
+.monthly-recap-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.monthly-recap-head h3 {
+  margin: 0 0 4px;
+}
+
+.monthly-recap-head .muted {
+  margin: 0;
+  font-size: 0.84rem;
+}
+
+.monthly-recap-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.monthly-recap-controls input[type="month"] {
+  width: auto;
+}
+
+.monthly-recap-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+  min-width: 760px;
+}
+
+.monthly-recap-table th,
+.monthly-recap-table td {
+  border-bottom: 1px solid var(--border);
+  padding: 10px 8px;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.monthly-recap-table th {
+  background: var(--surface-soft);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.monthly-rate {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 120px;
+}
+
+.monthly-rate strong {
+  min-width: 42px;
+}
+
+.monthly-rate-bar {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-soft);
+  overflow: hidden;
+}
+
+.monthly-rate-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--success);
+}
+
+.monthly-rate-fill.low {
+  background: var(--warning);
+}
+
+.monthly-rate-fill.zero {
+  background: var(--danger);
+}
+
+@media (max-width: 640px) {
+  .monthly-recap-head {
+    align-items: flex-start;
+  }
+}
+
 .table-wrap {
   overflow-x: auto;
 }

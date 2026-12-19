@@ -440,6 +440,22 @@
             </table>
           </div>
         </div>
+
+        <div class="recap-section monthly-recap-section">
+          <div class="monthly-recap-head">
+            <div>
+              <h3>Rekap Bulanan &amp; Persentase Kehadiran</h3>
+              <p class="muted" id="monthly-recap-subtitle">Persentase dihitung dari hari kerja pada bulan terpilih sampai tanggal hari ini.</p>
+            </div>
+            <div class="monthly-recap-controls no-print">
+              <input type="month" id="monthly-recap-month" aria-label="Bulan rekap bulanan" />
+              <button type="button" class="btn-secondary btn-sm" id="btn-monthly-recap-export">Unduh Laporan Bulanan (CSV)</button>
+            </div>
+          </div>
+          <div id="monthly-recap-body" class="table-wrap">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
       </div>
     </section>
 

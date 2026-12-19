@@ -13,6 +13,7 @@ const {
   deleteAttendance,
   getDashboardSummary,
   getStudentPersonalSummary,
+  getMonthlyRecap,
   findUserByUsername,
   findUserById,
   createSession,
@@ -99,7 +100,11 @@ function serveStaticFile(res, filePath) {
 }
 
 function escapeCsv(val) {
-  const str = String(val ?? '');
+  let str = String(val ?? '');
+  // Keep spreadsheet apps from treating text cells as formulas.
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
   if (/[",\n\r]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
@@ -268,6 +273,87 @@ function createAppHandler(options = {}) {
           return sendJson(res, 404, { error: 'Data mahasiswa untuk akun ini tidak ditemukan.' });
         }
         return sendJson(res, 200, { summary });
+      }
+
+      const isMonthlyRecap = pathname === '/api/monthly-recap';
+      const isMonthlyRecapExport = pathname === '/api/monthly-recap/export';
+      if ((isMonthlyRecap || isMonthlyRecapExport) && method === 'GET') {
+        const todayStr = formatIsoDate(new Date());
+        const month = reqUrl.searchParams.get('month') || todayStr.slice(0, 7);
+        let internId = null;
+        if (!isAdmin) {
+          if (!user.intern_id) {
+            return sendJson(res, 403, { error: 'Rekap bulanan hanya tersedia untuk akun mahasiswa yang terhubung.' });
+          }
+          // Students always see their own data, regardless of any internId parameter.
+          internId = user.intern_id;
+        } else {
+          const rawInternId = reqUrl.searchParams.get('internId');
+          if (rawInternId !== null && rawInternId !== '') {
+            if (!/^[1-9]\d*$/.test(rawInternId)) {
+              return sendJson(res, 400, { error: 'ID mahasiswa tidak valid.' });
+            }
+            internId = Number(rawInternId);
+          }
+        }
+
+        let recap;
+        try {
+          recap = getMonthlyRecap(db, { month, internId, todayStr });
+        } catch (err) {
+          if (err.statusCode === 400) {
+            return sendJson(res, 400, { error: err.message });
+          }
+          return sendJson(res, 500, { error: 'Gagal memuat rekap bulanan.' });
+        }
+        if (internId && recap.interns.length === 0) {
+          return sendJson(res, 404, { error: 'Data mahasiswa untuk rekap ini tidak ditemukan.' });
+        }
+
+        if (!isMonthlyRecapExport) {
+          return sendJson(res, 200, { recap });
+        }
+
+        const header = [
+          'No',
+          'Bulan',
+          'Nama Mahasiswa',
+          'NIM',
+          'Divisi / Peran',
+          'Hari Kerja (Sampai Hari Ini)',
+          'Hari Hadir',
+          'Tepat Waktu',
+          'Terlambat',
+          'Persentase Kehadiran (%)',
+          'Total Jam Kerja',
+        ];
+        const lines = [header.map(escapeCsv).join(',')];
+        recap.interns.forEach((intern, idx) => {
+          lines.push(
+            [
+              idx + 1,
+              recap.month,
+              intern.name,
+              intern.nim,
+              intern.role,
+              recap.workdays,
+              intern.stats.present_days,
+              intern.stats.on_time,
+              intern.stats.late_days,
+              intern.stats.attendance_rate,
+              intern.stats.total_hours,
+            ]
+              .map(escapeCsv)
+              .join(',')
+          );
+        });
+        res.writeHead(200, {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': `attachment; filename="rekap-bulanan-${recap.month}.csv"`,
+          'Cache-Control': 'no-store',
+        });
+        res.end('\uFEFF' + lines.join('\r\n'));
+        return;
       }
 
       if (pathname === '/api/dashboard' && method === 'GET') {
