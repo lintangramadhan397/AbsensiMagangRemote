@@ -215,7 +215,7 @@ body {
   display: flex;
   align-items: center;
   gap: 12px;
-  flex: 1;
+  flex: 1 1 150px;
   min-width: 0;
 }
 
@@ -234,9 +234,8 @@ body {
 .intern-identity h3 {
   margin: 0;
   font-size: 1rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 
 .intern-card-right {
@@ -1337,6 +1336,14 @@ label.checkbox-inline {
   font-size: 0.86rem;
 }
 
+.history-table {
+  min-width: 860px;
+}
+
+.backup-table {
+  min-width: 620px;
+}
+
 .recap-table {
   table-layout: fixed;
   min-width: 900px;
@@ -2015,7 +2022,10 @@ input[readonly] {
     border-left: none;
   }
   .calendar-grid {
+    grid-template-columns: repeat(7, minmax(84px, 1fr));
     gap: 4px;
+    overflow-x: auto;
+    padding-bottom: 6px;
   }
   .cal-cell {
     min-height: 68px;
