@@ -1,24 +1,24 @@
 :root {
-  --bg: #f6f7fb;
-  --surface: #ffffff;
-  --surface-soft: #f8fafc;
-  --border: #e2e8f0;
-  --text: #0f172a;
-  --text-muted: #64748b;
-  --primary: #4f46e5;
-  --primary-hover: #4338ca;
-  --primary-soft: #eef2ff;
-  --teal: #0d9488;
-  --success: #10b981;
-  --success-bg: #ecfdf5;
-  --warning: #f59e0b;
-  --warning-bg: #fffbeb;
-  --danger: #ef4444;
-  --danger-bg: #fef2f2;
-  --radius: 10px;
-  --radius-sm: 8px;
+  --bg: #f4f0e7;
+  --surface: #fffdf8;
+  --surface-soft: #f7f2e8;
+  --border: #e3dbcc;
+  --text: #2e2a24;
+  --text-muted: #7a7266;
+  --primary: #5f7565;
+  --primary-hover: #4d6253;
+  --primary-soft: #e9efe6;
+  --teal: #8a6a4e;
+  --success: #5f8a6a;
+  --success-bg: #edf4ec;
+  --warning: #b9894f;
+  --warning-bg: #faf1e3;
+  --danger: #b4554b;
+  --danger-bg: #fbeeec;
+  --radius: 8px;
+  --radius-sm: 6px;
   --space: 16px;
-  --shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+  --shadow: 0 1px 2px rgba(60, 48, 32, 0.04);
 }
 
 * {
@@ -28,7 +28,15 @@
 body {
   margin: 0;
   font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  background: var(--bg);
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(rgba(120, 100, 70, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(120, 100, 70, 0.035) 1px, transparent 1px),
+    radial-gradient(circle at 85% 14%, transparent 0 128px, rgba(95, 117, 101, 0.17) 129px 132px, transparent 133px),
+    linear-gradient(180deg, #f8f4ec 0%, #f2ede2 100%);
+  background-size: 140px 140px, 140px 140px, auto, auto;
+  background-attachment: fixed;
+  min-height: 100vh;
   color: var(--text);
   line-height: 1.5;
 }
@@ -47,8 +55,9 @@ body {
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);
+  border-top: 2px solid var(--teal);
   border-radius: var(--radius);
-  padding: 20px;
+  padding: 22px 24px;
   box-shadow: var(--shadow);
   margin-bottom: var(--space);
 }
@@ -70,15 +79,17 @@ body {
 .brand-icon {
   width: 48px;
   height: 48px;
-  border-radius: var(--radius-sm);
-  background: var(--primary-soft);
-  border: 1px solid #c7d2fe;
-  color: var(--primary);
+  border-radius: 4px;
+  background: var(--primary);
+  border: 1px solid var(--primary-hover);
+  color: var(--surface);
   display: grid;
   place-items: center;
+  font-family: Georgia, 'Times New Roman', serif;
   font-weight: 700;
   font-size: 18px;
-  letter-spacing: 0.5px;
+  letter-spacing: 1px;
+  box-shadow: inset 0 0 0 2px rgba(255, 253, 248, 0.25);
   flex-shrink: 0;
 }
 
@@ -105,6 +116,7 @@ body {
 .clock-card {
   background: var(--surface-soft);
   border: 1px solid var(--border);
+  border-left: 3px solid var(--teal);
   border-radius: var(--radius-sm);
   padding: 12px 16px;
   text-align: right;
@@ -116,7 +128,7 @@ body {
   font-size: 1.45rem;
   font-weight: 700;
   letter-spacing: 1px;
-  color: var(--text);
+  color: #3a2f26;
 }
 
 .clock-date {
@@ -132,8 +144,8 @@ body {
   padding: 3px 10px;
   border-radius: 999px;
   background: var(--success-bg);
-  color: #065f46;
-  border: 1px solid #a7f3d0;
+  color: #3f5f48;
+  border: 1px solid #c9dcc9;
 }
 
 .workday-pill.weekend {
@@ -165,15 +177,15 @@ body {
 
 .progress-track {
   width: 100%;
-  height: 8px;
-  background: #e2e8f0;
+  height: 6px;
+  background: #e7dfd0;
   border-radius: 999px;
   overflow: hidden;
 }
 
 .progress-fill {
   height: 100%;
-  background: var(--primary);
+  background: linear-gradient(90deg, #7c8f77, #5f7565);
   border-radius: 999px;
   transition: width 0.35s ease;
 }
@@ -256,8 +268,8 @@ body {
 }
 
 .badge-neutral {
-  background: #e2e8f0;
-  color: #334155;
+  background: #ece5d7;
+  color: #6b5c4c;
 }
 
 /* Side Bar & Navigation */
@@ -277,7 +289,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 16px;
+  padding: 18px 16px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -288,7 +300,7 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding-bottom: 14px;
+  padding-bottom: 16px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -329,7 +341,8 @@ body {
   color: var(--text-muted);
   font: inherit;
   font-size: 0.9rem;
-  font-weight: 600;
+  font-weight: 500;
+  letter-spacing: 0.01em;
   text-align: left;
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease;
@@ -341,19 +354,20 @@ body {
   flex-shrink: 0;
   fill: none;
   stroke: currentColor;
-  stroke-width: 2;
+  stroke-width: 1.7;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
 .sidebar .tab-btn:hover {
-  background: var(--surface-soft);
+  background: #f4efe4;
   color: var(--text);
 }
 
 .sidebar .tab-btn.active {
   background: var(--primary-soft);
-  color: var(--primary);
+  color: var(--primary-hover);
+  box-shadow: inset 2px 0 0 var(--primary);
 }
 
 .sidebar-user {
@@ -390,24 +404,27 @@ body {
   min-height: 100vh;
   display: grid;
   place-items: center;
-  padding: 20px;
+  padding: 32px 20px;
 }
 
 .login-card {
   width: 100%;
-  max-width: 380px;
+  max-width: 400px;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
 .login-card h1 {
-  margin: 4px 0 0;
-  font-size: 1.2rem;
+  margin: 10px 0 0;
+  font-size: 1.45rem;
 }
 
 .login-card .brand-icon {
-  margin-bottom: 2px;
+  width: 52px;
+  height: 52px;
+  font-size: 17px;
+  margin-bottom: 6px;
 }
 
 body.role-student .intern-cards-grid {
@@ -652,7 +669,7 @@ body.role-student #filter-intern {
 .day-group {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: var(--surface-soft);
+  background: #faf6ee;
   padding: 10px 12px;
 }
 
@@ -693,7 +710,7 @@ body.role-student #filter-intern {
   padding: 12px 14px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: var(--surface-soft);
+  background: #faf6ee;
 }
 
 .hero-intern-info {
@@ -790,6 +807,7 @@ body.modal-open {
   max-height: calc(100vh - 40px);
   overflow-y: auto;
   margin: 0;
+  border-radius: 10px;
   box-shadow: 0 24px 48px rgba(0, 0, 0, 0.28);
 }
 
@@ -825,6 +843,7 @@ body.modal-open {
 }
 
 input[type="text"],
+input[type="password"],
 input[type="date"],
 input[type="time"],
 input[type="month"],
@@ -833,11 +852,11 @@ select,
 textarea {
   width: 100%;
   padding: 10px 12px;
-  border: 1px solid #cbd5e1;
+  border: 1px solid #d7cbb8;
   border-radius: var(--radius-sm);
   font: inherit;
   font-size: 0.94rem;
-  background: #ffffff;
+  background: var(--surface);
   color: var(--text);
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
@@ -847,7 +866,7 @@ select:focus,
 textarea:focus {
   outline: none;
   border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15);
+  box-shadow: 0 0 0 3px rgba(95, 117, 101, 0.15);
 }
 
 .time-input-wrap {
@@ -878,20 +897,20 @@ textarea:focus {
 
 .intern-option {
   border: 2px solid var(--border);
-  border-radius: 12px;
+  border-radius: 6px;
   padding: 10px 12px;
   display: flex;
   align-items: center;
   gap: 10px;
   cursor: pointer;
-  background: var(--surface-soft);
+  background: #faf6ee;
   transition: all 0.16s ease;
   text-align: left;
 }
 
 .intern-option.active {
   border-color: var(--primary);
-  background: #eef2ff;
+  background: var(--primary-soft);
 }
 
 .intern-option strong {
@@ -913,7 +932,7 @@ textarea:focus {
 .type-btn {
   border: 2px solid var(--border);
   background: var(--surface-soft);
-  border-radius: 12px;
+  border-radius: 6px;
   padding: 11px 14px;
   font-weight: 600;
   font-size: 0.94rem;
@@ -980,18 +999,18 @@ textarea:focus {
 
 /* Dropzone */
 .dropzone {
-  border: 2px dashed #cbd5e1;
-  border-radius: 12px;
+  border: 2px dashed #d7cbb8;
+  border-radius: 6px;
   padding: 18px;
   text-align: center;
-  background: var(--surface-soft);
+  background: #faf6ee;
   cursor: pointer;
   transition: border-color 0.16s ease, background 0.16s ease;
 }
 
 .dropzone.dragover {
   border-color: var(--primary);
-  background: #eef2ff;
+  background: var(--primary-soft);
 }
 
 .dropzone-icon {
@@ -1057,6 +1076,7 @@ label.checkbox-inline {
   color: #ffffff;
   border: none;
   padding: 11px 18px;
+  letter-spacing: 0.01em;
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -1069,14 +1089,14 @@ label.checkbox-inline {
 }
 
 .btn-secondary {
-  background: var(--surface-soft);
-  color: var(--text);
-  border: 1px solid #cbd5e1;
+  background: var(--surface);
+  color: #3a2f26;
+  border: 1px solid #d7cbb8;
   padding: 9px 14px;
 }
 
 .btn-secondary:hover {
-  background: #e2e8f0;
+  background: #f4efe4;
 }
 
 .btn-teal {
@@ -1087,7 +1107,7 @@ label.checkbox-inline {
 }
 
 .btn-teal:hover {
-  background: #0f766e;
+  background: #74573f;
 }
 
 .btn-sm {
@@ -1105,6 +1125,7 @@ label.checkbox-inline {
 .btn-link {
   background: transparent;
   border: none;
+  border-radius: 4px;
   padding: 2px 6px;
   color: var(--primary);
 }
@@ -1158,8 +1179,8 @@ label.checkbox-inline {
 }
 
 .personal-stat {
-  background: var(--surface-soft);
-  border: 1px solid var(--border);
+  background: #faf6ee;
+  border: 1px solid #e9e1d2;
   border-radius: var(--radius-sm);
   padding: 12px;
   text-align: center;
@@ -1188,8 +1209,8 @@ label.checkbox-inline {
 }
 
 .quick-stat {
-  background: var(--surface-soft);
-  border: 1px solid var(--border);
+  background: #faf6ee;
+  border: 1px solid #e9e1d2;
   border-radius: var(--radius-sm);
   padding: 8px 6px;
   text-align: center;
@@ -1215,7 +1236,7 @@ label.checkbox-inline {
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 12px;
-  background: var(--surface-soft);
+  background: #faf6ee;
 }
 
 .today-item-head {
@@ -1333,8 +1354,9 @@ label.checkbox-inline {
 
 .history-table th,
 .recap-table th {
-  background: var(--surface-soft);
-  font-weight: 700;
+  background: #f3eee3;
+  color: #54473a;
+  font-weight: 600;
 }
 
 .recap-table th:nth-child(1) { width: 11%; }
@@ -1398,10 +1420,10 @@ label.checkbox-inline {
 .thumb-empty {
   display: grid;
   place-items: center;
-  background: var(--surface-soft);
+  background: #ece5d7;
   border-style: dashed;
-  border-color: #cbd5e1;
-  color: var(--text-muted);
+  border-color: #d7cbb8;
+  color: #6b5c4c;
 }
 
 .history-actions {
@@ -1439,9 +1461,9 @@ label.checkbox-inline {
   display: inline-block;
 }
 
-.dot-badge.m1 { background: #4f46e5; }
-.dot-badge.m2 { background: #0d9488; }
-.dot-badge.weekend { background: #cbd5e1; }
+.dot-badge.m1 { background: var(--primary); }
+.dot-badge.m2 { background: var(--teal); }
+.dot-badge.weekend { background: #d8cfbe; }
 
 .calendar-grid {
   display: grid;
@@ -1453,23 +1475,23 @@ label.checkbox-inline {
 .cal-header-cell {
   text-align: center;
   font-size: 0.82rem;
-  font-weight: 700;
+  font-weight: 600;
   padding: 8px 4px;
-  background: var(--surface-soft);
-  border-radius: 8px;
-  color: var(--text-muted);
+  background: #f3eee3;
+  border-radius: 4px;
+  color: #6b5c4c;
 }
 
 .cal-header-cell.weekend {
-  color: #94a3b8;
+  color: #a39784;
 }
 
 .cal-cell {
   min-height: 92px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 6px;
   padding: 8px;
-  background: #ffffff;
+  background: var(--surface);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1481,12 +1503,13 @@ label.checkbox-inline {
 }
 
 .cal-cell.weekend {
-  background: #f8fafc;
-  color: #94a3b8;
+  background: #f4efe5;
+  color: #a39784;
 }
 
 .cal-cell.today {
   border: 2px solid var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
 }
 
 .cal-day-num {
@@ -1564,8 +1587,9 @@ label.checkbox-inline {
 }
 
 .monthly-recap-table th {
-  background: var(--surface-soft);
-  font-weight: 700;
+  background: #f3eee3;
+  color: #54473a;
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -1584,14 +1608,14 @@ label.checkbox-inline {
   flex: 1;
   height: 8px;
   border-radius: 999px;
-  background: var(--surface-soft);
+  background: #ece5d7;
   overflow: hidden;
 }
 
 .monthly-rate-fill {
   height: 100%;
   border-radius: 999px;
-  background: var(--success);
+  background: var(--primary);
 }
 
 .monthly-rate-fill.low {
@@ -1629,7 +1653,7 @@ label.checkbox-inline {
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 14px;
-  background: var(--surface-soft);
+  background: #faf6ee;
 }
 
 .intern-setting-box h3 {
@@ -1650,7 +1674,7 @@ label.checkbox-inline {
 
 .modal-box {
   background: #ffffff;
-  border-radius: 16px;
+  border-radius: 10px;
   max-width: 780px;
   width: 100%;
   overflow: hidden;
@@ -1728,8 +1752,8 @@ input[readonly] {
 }
 
 .preset-btn {
-  border: 1px solid #cbd5e1;
-  background: #ffffff;
+  border: 1px solid #d7cbb8;
+  background: var(--surface);
   color: var(--text);
   border-radius: 6px;
   padding: 3px 9px;
@@ -1752,7 +1776,7 @@ input[readonly] {
   flex-wrap: wrap;
   padding: 12px 14px;
   border-radius: 12px;
-  background: #f8fafc;
+  background: #faf6ee;
   border: 1px solid var(--border);
   margin-bottom: 16px;
 }
@@ -1889,10 +1913,10 @@ input[readonly] {
 }
 
 .toast {
-  background: #0f172a;
+  background: #3a2f26;
   color: #ffffff;
   padding: 12px 16px;
-  border-radius: 10px;
+  border-radius: 6px;
   font-size: 0.88rem;
   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
 }
@@ -2078,4 +2102,71 @@ input[readonly] {
   border-radius: 6px;
   padding: 1px 6px;
   font-size: 0.82rem;
+}
+
+/* ===== Tema Kantor Minimalis Jepang ===== */
+.brand h1,
+.login-card h1,
+.card-header h2,
+.toolbar h2,
+.recap-section h3,
+.monthly-recap-head h3,
+.sidebar-title {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: #362c22;
+}
+
+.login-card {
+  border-radius: 10px;
+  padding: 34px 30px;
+  box-shadow: 0 18px 40px rgba(70, 56, 38, 0.08);
+}
+
+.login-card h1::after {
+  content: '';
+  display: block;
+  width: 36px;
+  height: 2px;
+  margin-top: 12px;
+  background: var(--teal);
+}
+
+.login-card .muted {
+  line-height: 1.6;
+}
+
+::selection {
+  background: rgba(138, 106, 78, 0.22);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(95, 117, 101, 0.35);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@media (max-width: 640px) {
+  .login-card {
+    padding: 26px 22px;
+  }
+}
+
+@media print {
+  .topbar,
+  .sidebar,
+  .card,
+  .intern-card {
+    background: #ffffff;
+    box-shadow: none;
+  }
 }
